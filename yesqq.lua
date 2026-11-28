@@ -6705,6 +6705,218 @@ end
                 })
             end
 
+            do -- Utilities
+                local ExtraSection = SettingsPage:Section({Name = "Utilities", Side = 1})
+
+                ExtraSection:Toggle({
+                    Name = "Streamer / Anonymous Mode",
+                    Flag = "UI_AnonymousMode",
+                    Default = false,
+                    Callback = function(state)
+                        getgenv().StreamerModeEnabled = state
+                        if not state then return end
+                        task.spawn(function()
+                            local lp = Players.LocalPlayer
+                            if not lp then return end
+                            local name, displayName = lp.Name, lp.DisplayName
+                            local roots, watched = setmetatable({}, { __mode = "k" }), {}
+                            local function isText(v) local c = v.ClassName; return c == "TextLabel" or c == "TextButton" or c == "TextBox" end
+                            local function censor(v)
+                                local text = v.Text
+                                if text and (text:find(name, 1, true) or text:find(displayName, 1, true)) then
+                                    v.Text = text:gsub(name, "Streamer", 1):gsub(displayName, "Streamer", 1)
+                                end
+                            end
+                            local function uncensor(v)
+                                local text = v.Text
+                                if text and text:find("Streamer", 1, true) then v.Text = text:gsub("Streamer", displayName) end
+                            end
+                            local function watch(root)
+                                if not root or roots[root] then return end
+                                roots[root] = true
+                                for _, v in root:GetDescendants() do
+                                    if isText(v) and not watched[v] then
+                                        watched[v] = true
+                                        censor(v)
+                                        v:GetPropertyChangedSignal("Text"):Connect(function()
+                                            if getgenv().StreamerModeEnabled then censor(v) end
+                                        end)
+                                    end
+                                end
+                                root.ChildAdded:Connect(function(child) task.defer(function() watch(child) end) end)
+                            end
+                            local pg = lp:WaitForChild("PlayerGui", 10)
+                            if pg then watch(pg) end
+                            local cg = (typeof(gethui) == "function" and select(2, pcall(gethui))) or CoreGui
+                            if typeof(cg) == "Instance" then pcall(watch, cg) end
+                            while getgenv().StreamerModeEnabled do
+                                for _, p in Players:GetPlayers() do if p.Character then pcall(watch, p.Character) end end
+                                task.wait(2)
+                            end
+                            for v in watched do if v.Parent then pcall(uncensor, v) end end
+                        end)
+                    end
+                })
+
+                ExtraSection:Button({
+                    Name = "Copy Discord Link",
+                    Callback = function()
+                        if typeof(setclipboard) == "function" then
+                            setclipboard("https://discord.gg/XFcesXdeb")
+                            Notify("Discord", "Copied Discord link to clipboard!", SuccessColor)
+                        end
+                    end
+                })
+            end
+
+            do -- Server
+                local ServerSection = SettingsPage:Section({Name = "Server", Side = 2})
+                local TeleportService = game:GetService("TeleportService")
+
+                local function requestAPI(url)
+                    local reqFn = (typeof(request) == "function" and request)
+                        or (typeof(http_request) == "function" and http_request)
+                        or (syn and typeof(syn.request) == "function" and syn.request)
+                        or (http and typeof(http.request) == "function" and http.request)
+                    if reqFn then
+                        local ok, res = pcall(reqFn, { Url = url, Method = "GET", Headers = { ["Accept"] = "application/json" } })
+                        if ok and type(res) == "table" and type(res.Body) == "string" and #res.Body > 2 then
+                            if not res.StatusCode or (res.StatusCode >= 200 and res.StatusCode < 300) then
+                                return res.Body
+                            end
+                        end
+                    end
+                    local okGet, body = pcall(game.HttpGet, game, url)
+                    if okGet and type(body) == "string" and #body > 2 then return body end
+                    return nil
+                end
+
+                local function getServers(sortOrder, maxPages)
+                    sortOrder, maxPages = sortOrder or "Desc", maxPages or 1
+                    for _, proxy in { "games.roblox.com", "games.roproxy.com", "games.proxy.rblx.trade" } do
+                        local allServers, cursor, pageCount = {}, "", 0
+                        while pageCount < maxPages do
+                            pageCount += 1
+                            local url = `https://{proxy}/v1/games/{game.PlaceId}/servers/Public?sortOrder={sortOrder}&limit=100&excludeFullGames=true` .. (cursor ~= "" and `&cursor={cursor}` or "")
+                            local body = requestAPI(url)
+                            local ok, data = false, nil
+                            if type(body) == "string" and body ~= "" then
+                                ok, data = pcall(HttpService.JSONDecode, HttpService, body)
+                            end
+                            if ok and type(data) == "table" and type(data.data) == "table" then
+                                for _, s in data.data do table.insert(allServers, s) end
+                                if type(data.nextPageCursor) == "string" and data.nextPageCursor ~= "" then cursor = data.nextPageCursor else break end
+                            else
+                                break
+                            end
+                        end
+                        if #allServers > 0 then return allServers end
+                    end
+                    return nil
+                end
+
+                ServerSection:Button({
+                    Name = "Rejoin Server",
+                    Callback = function()
+                        pcall(function()
+                            Notify("Server", "Rejoining server...", Library.Theme.Accent)
+                            if #Players:GetPlayers() <= 1 then
+                                LocalPlayer:Kick("\nRejoining...")
+                                task.wait()
+                                TeleportService:Teleport(game.PlaceId, LocalPlayer)
+                            else
+                                TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+                            end
+                        end)
+                    end
+                })
+
+                ServerSection:Button({
+                    Name = "Join Lowest Ping Server",
+                    Callback = function()
+                        task.spawn(function()
+                            Notify("Server", "Scanning for lowest ping server...", Library.Theme.Accent)
+                            local servers = getServers("Desc", 3)
+                            local bestServer, lowestPing = nil, math.huge
+                            if servers then
+                                for _, s in servers do
+                                    if s.id ~= game.JobId and type(s.playing) == "number" and s.playing > 0 and s.playing < s.maxPlayers then
+                                        local ping = tonumber(s.ping)
+                                        if ping and ping > 0 and ping < lowestPing then lowestPing, bestServer = ping, s end
+                                    end
+                                end
+                                if not bestServer then
+                                    local highestFps = 0
+                                    for _, s in servers do
+                                        if s.id ~= game.JobId and type(s.playing) == "number" and s.playing > 0 and s.playing < s.maxPlayers then
+                                            local fps = tonumber(s.fps) or 60
+                                            if fps > highestFps then highestFps, bestServer = fps, s end
+                                        end
+                                    end
+                                end
+                            end
+                            if bestServer then
+                                local pingInfo = lowestPing ~= math.huge and `{math.floor(lowestPing)}ms ping` or "optimal connection"
+                                Notify("Server", `Found server: {pingInfo} ({bestServer.playing}/{bestServer.maxPlayers}). Teleporting...`, SuccessColor)
+                                task.wait(0.5)
+                                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer.id, LocalPlayer)
+                            else
+                                Notify("Server", "Failed to find lowest ping server!", ErrorColor)
+                            end
+                        end)
+                    end
+                })
+
+                ServerSection:Button({
+                    Name = "Server Hop",
+                    Callback = function()
+                        task.spawn(function()
+                            Notify("Server", "Searching for new server...", Library.Theme.Accent)
+                            local servers = getServers("Desc")
+                            if servers then
+                                local valid = {}
+                                for _, s in servers do
+                                    if s.id ~= game.JobId and type(s.playing) == "number" and type(s.maxPlayers) == "number" and s.playing < s.maxPlayers then
+                                        table.insert(valid, s)
+                                    end
+                                end
+                                if #valid > 0 then
+                                    TeleportService:TeleportToPlaceInstance(game.PlaceId, valid[math.random(1, #valid)].id, LocalPlayer)
+                                else
+                                    Notify("Server", "No other servers found!", ErrorColor)
+                                end
+                            else
+                                Notify("Server", "API request failed!", ErrorColor)
+                            end
+                        end)
+                    end
+                })
+
+                ServerSection:Button({
+                    Name = "Join Lowest Player Server",
+                    Callback = function()
+                        task.spawn(function()
+                            Notify("Server", "Searching for lowest player server...", Library.Theme.Accent)
+                            local servers = getServers("Asc")
+                            local lowest = nil
+                            if servers then
+                                for _, s in servers do
+                                    if s.id ~= game.JobId and type(s.playing) == "number" and s.playing > 0 and s.playing < s.maxPlayers then
+                                        lowest = s
+                                        break
+                                    end
+                                end
+                            end
+                            if lowest then
+                                TeleportService:TeleportToPlaceInstance(game.PlaceId, lowest.id, LocalPlayer)
+                            else
+                                Notify("Server", "Failed to find lowest player server!", ErrorColor)
+                            end
+                        end)
+                    end
+                })
+            end
+
             local AutoloadContent = readfile(Library.Directory .. "/autoload.json")
 
             if AutoloadContent ~= "" then
