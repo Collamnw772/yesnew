@@ -6786,7 +6786,7 @@ end
                             end
                         end
                     end
-                    local okGet, body = pcall(game.HttpGet, game, url)
+                    local okGet, body = pcall(function() return game:HttpGet(url) end)
                     if okGet and type(body) == "string" and #body > 2 then return body end
                     return nil
                 end
@@ -6801,7 +6801,7 @@ end
                             local body = requestAPI(url)
                             local ok, data = false, nil
                             if type(body) == "string" and body ~= "" then
-                                ok, data = pcall(HttpService.JSONDecode, HttpService, body)
+                                ok, data = pcall(function() return HttpService:JSONDecode(body) end)
                             end
                             if ok and type(data) == "table" and type(data.data) == "table" then
                                 for _, s in data.data do table.insert(allServers, s) end
@@ -6813,6 +6813,15 @@ end
                         if #allServers > 0 then return allServers end
                     end
                     return nil
+                end
+
+                local function teleportTo(jobId)
+                    local ok, err = pcall(function()
+                        TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
+                    end)
+                    if not ok then
+                        Notify("Server", `Teleport failed: {err}`, ErrorColor)
+                    end
                 end
 
                 ServerSection:Button({
@@ -6859,7 +6868,7 @@ end
                                 local pingInfo = lowestPing ~= math.huge and `{math.floor(lowestPing)}ms ping` or "optimal connection"
                                 Notify("Server", `Found server: {pingInfo} ({bestServer.playing}/{bestServer.maxPlayers}). Teleporting...`, SuccessColor)
                                 task.wait(0.5)
-                                TeleportService:TeleportToPlaceInstance(game.PlaceId, bestServer.id, LocalPlayer)
+                                teleportTo(bestServer.id)
                             else
                                 Notify("Server", "Failed to find lowest ping server!", ErrorColor)
                             end
@@ -6881,7 +6890,7 @@ end
                                     end
                                 end
                                 if #valid > 0 then
-                                    TeleportService:TeleportToPlaceInstance(game.PlaceId, valid[math.random(1, #valid)].id, LocalPlayer)
+                                    teleportTo(valid[math.random(1, #valid)].id)
                                 else
                                     Notify("Server", "No other servers found!", ErrorColor)
                                 end
@@ -6908,7 +6917,7 @@ end
                                 end
                             end
                             if lowest then
-                                TeleportService:TeleportToPlaceInstance(game.PlaceId, lowest.id, LocalPlayer)
+                                teleportTo(lowest.id)
                             else
                                 Notify("Server", "Failed to find lowest player server!", ErrorColor)
                             end
