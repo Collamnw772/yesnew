@@ -2910,7 +2910,7 @@ Library.Watermark = function(Self, Params)
                     return math.floor(LocalPlayer:GetNetworkPing() * 1000)
                 end)
 
-                if Ok and Value then
+                if Ok and Value and Value > 0 then
                     return Value
                 end
 
@@ -2938,7 +2938,7 @@ Library.Watermark = function(Self, Params)
 
                 local Color = GetInactiveRGB()
                 Items["FPSText"].Instance.Text = string.format('FPS: <font color="%s">%d</font>', Color, FPS)
-                Items["PingText"].Instance.Text = string.format('PING: <font color="%s">%ms</font>', Color, GetPing())
+                Items["PingText"].Instance.Text = string.format('PING: <font color="%s">%dMS</font>', Color, GetPing())
             end)
 
             function Watermark:Center()
