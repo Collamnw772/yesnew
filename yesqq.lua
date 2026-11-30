@@ -2752,7 +2752,7 @@ Library.Watermark = function(Self, Params)
                     Parent = Library.Holder.Instance,
                     AnchorPoint = Vector2.new(0.5, 1),
                     Position = UDim2.new(0.5, 0, 1, -10),
-                    Size = UDim2.new(0, 0, 0, 48),
+                    Size = UDim2.new(0, 0, 0, 45),
                     BorderSizePixel = 0,
                     AutomaticSize = Enum.AutomaticSize.X,
                     BackgroundColor3 = Library.Theme["Inline"]
@@ -2805,7 +2805,7 @@ Library.Watermark = function(Self, Params)
                     TextColor3 = Library.Theme["Text"],
                     Text = Watermark.Name,
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 44, 0.5, 0),
+                    Position = UDim2.new(0, 38, 0.5, 0),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     BorderSizePixel = 0,
@@ -2818,10 +2818,10 @@ Library.Watermark = function(Self, Params)
                     ImageColor3 = Color3.fromRGB(255, 255, 255),
                     ScaleType = Enum.ScaleType.Fit,
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Image = Watermark.Logo or "rbxthumb://type=Asset&id=73621585009699&w=420&h=420",
+                    Image = Watermark.Logo or "rbxthumb://type=Asset&id=132857511218951&w=420&h=420",
                     BackgroundTransparency = 1,
                     Position = UDim2.new(0, 0, 0.5, 0),
-                    Size = UDim2.new(0, 36, 0, 36),
+                    Size = UDim2.new(0, 30, 0, 30),
                     BorderSizePixel = 0
                 })
                 Library:Create("UICorner", {
@@ -3689,7 +3689,7 @@ Library.Watermark = function(Self, Params)
             local Window = {
                 Name = Params.Name or Params.name or "Window",
                 SubName = Params.SubName or Params.subname or "",
-                Logo = Params.Logo or Params.logo or "rbxthumb://type=Asset&id=73621585009699&w=420&h=420",
+                Logo = Params.Logo or Params.logo or "rbxthumb://type=Asset&id=132857511218951&w=420&h=420",
 
                 IsOpen = true,
                 Pages = { },
@@ -3754,8 +3754,8 @@ Library.Watermark = function(Self, Params)
                     AnchorPoint = Vector2.new(0, 0.5),
                     Image = Window.Logo,
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(0, 10, 0.5, 0),
-                    Size = UDim2.new(0, 40, 0, 40),
+                    Position = UDim2.new(0, 12, 0.5, 0),
+                    Size = UDim2.new(0, 34, 0, 34),
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Text"]
                 })
@@ -3772,7 +3772,7 @@ Library.Watermark = function(Self, Params)
                     Parent = Items["Top"].Instance,
                     TextColor3 = Library.Theme["Text"],
                     Text = Window.Name,
-                    Position = UDim2.new(0, 60, 0, 9),
+                    Position = UDim2.new(0, 54, 0, 9),
                     Size = UDim2.new(0, 134, 0, 20),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -3788,7 +3788,7 @@ Library.Watermark = function(Self, Params)
                     Parent = Items["Top"].Instance,
                     TextColor3 = Library.Theme["Inactive Text"],
                     Text = Window.SubName,
-                    Position = UDim2.new(0, 60, 0, 30),
+                    Position = UDim2.new(0, 54, 0, 30),
                     Size = UDim2.new(0, 134, 0, 16),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
