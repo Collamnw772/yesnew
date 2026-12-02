@@ -91,7 +91,7 @@ do
 		TeamCheck = false,
 		MaxDistance = 1500,
 		RefreshRate = 60,
-		FontSize = 13,
+		FontSize = 12,
 		FadeOut = {
 			OnDistance = false,
 			OnDeath = true,
@@ -115,62 +115,62 @@ do
 				Mode = "Highlight",
 				Thermal = false,
 				VisibleCheck = false,
-				FillRGB = Color3.fromRGB(139, 92, 246),
-				VisibleRGB = Color3.fromRGB(52, 255, 140),
+				FillRGB = Color3.fromRGB(255, 255, 255),
+				VisibleRGB = Color3.fromRGB(120, 230, 160),
 				OutlineRGB = Color3.fromRGB(255, 255, 255),
-				Fill_Transparency = 50,
-				Outline_Transparency = 10,
+				Fill_Transparency = 82,
+				Outline_Transparency = 0,
 				PulseSpeed = 2.5,
 			},
 			Boxes = {
 				Thickness = 1,
 				Animate = false,
-				Smooth = false,
+				Smooth = true,
 				RotationSpeed = 180,
 				Gradient = false,
-				GradientRGB1 = Color3.fromRGB(139, 92, 246),
-				GradientRGB2 = Color3.fromRGB(45, 212, 191),
-				Filled = { Enabled = false, Transparency = 0.78, RGB = Color3.fromRGB(14, 14, 22) },
-				Full = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Bounding = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Corner = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				GradientRGB1 = Color3.fromRGB(255, 255, 255),
+				GradientRGB2 = Color3.fromRGB(180, 180, 180),
+				Filled = { Enabled = false, Transparency = 0.9, RGB = Color3.fromRGB(0, 0, 0) },
+				Full = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				Bounding = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				Corner = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
 				Box3D = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
 			},
 			Healthbar = {
 				Enabled = true,
 				HealthText = false,
 				Lerp = true,
-				Width = 3,
+				Width = 2,
 				Transparency = 0,
 				HealthTextTransparency = 0,
 				HealthTextRGB = Color3.fromRGB(255, 255, 255),
 				Gradient = true,
-				GradientRGB1 = Color3.fromRGB(255, 55, 75),
-				GradientRGB2 = Color3.fromRGB(55, 245, 135),
+				GradientRGB1 = Color3.fromRGB(230, 70, 80),
+				GradientRGB2 = Color3.fromRGB(110, 230, 140),
 			},
 			Names = {
 				Enabled = true,
 				UseDisplayName = false,
 				Transparency = 0,
-				RGB = Color3.fromRGB(255, 255, 255),
+				RGB = Color3.fromRGB(245, 245, 245),
 			},
 			Distances = {
 				Enabled = true,
-				Position = "Bottom",
+				Position = "Top",
 				Transparency = 0,
-				RGB = Color3.fromRGB(192, 202, 220),
+				RGB = Color3.fromRGB(170, 176, 188),
 			},
 			Weapons = {
 				Enabled = true,
-				WeaponTextRGB = Color3.fromRGB(172, 142, 255),
-				RGB = Color3.fromRGB(172, 142, 255),
+				WeaponTextRGB = Color3.fromRGB(176, 182, 194),
+				RGB = Color3.fromRGB(176, 182, 194),
 				Transparency = 0,
 			},
 			Flags = { Enabled = false, RGB = Color3.fromRGB(224, 228, 242) },
 			HeadDot = {
-				Enabled = true,
+				Enabled = false,
 				RGB = Color3.fromRGB(255, 90, 110),
-				Radius = 3,
+				Radius = 2,
 				Transparency = 0,
 			},
 			LookLine = {
@@ -188,9 +188,9 @@ do
 				Origin = "Bottom",
 			},
 			Skeleton = {
-				Enabled = true,
+				Enabled = false,
 				RGB = Color3.fromRGB(255, 255, 255),
-				Thickness = 1.4,
+				Thickness = 1,
 				Transparency = 0,
 			},
 			Arrows = {
@@ -369,7 +369,7 @@ do
 	end
 
 	local HasDrawing = probeDrawing()
-	local DrawingFont = (typeof(Drawing) == "table" and Drawing.Fonts and (Drawing.Fonts.UI or Drawing.Fonts.System or Drawing.Fonts.Plex)) or 0
+	local DrawingFont = (typeof(Drawing) == "table" and Drawing.Fonts and (Drawing.Fonts.Plex or Drawing.Fonts.UI or Drawing.Fonts.System)) or 0
 	local FallbackGui
 
 	if not HasDrawing then
@@ -869,7 +869,7 @@ do
 		local projH = rawBotY - rawTopY
 		local midY = (rawTopY + rawBotY) * 0.5
 		local height = math.clamp(projH > 1 and projH or (5.4 * fovScale), 4, vp.Y * 1.35)
-		local width = math.clamp(height * 0.56, 3, vp.X * 0.85)
+		local width = math.clamp(height * 0.48, 3, vp.X * 0.85)
 		local cx = centerVP.X
 		local top = midY - height * 0.5
 		local bot = midY + height * 0.5
@@ -919,23 +919,14 @@ do
 		d._add = add
 
 		d.BoxFill = add("Square", { Filled = true, Thickness = 1, ZIndex = 1, Visible = false })
-		d.BoxOutline = add("Square", { Filled = false, Color = BLACK, Thickness = 3, ZIndex = 2, Visible = false })
+		d.BoxOutline = add("Square", { Filled = false, Color = BLACK, Thickness = 2, ZIndex = 2, Visible = false })
 		d.Box = add("Square", { Filled = false, Thickness = 1, ZIndex = 3, Visible = false })
 
-		d.CornerOutlines, d.Corners = {}, {}
-		for i = 1, 8 do
-			d.CornerOutlines[i] = add("Line", { Color = BLACK, ZIndex = 2, Visible = false })
-			d.Corners[i] = add("Line", { ZIndex = 3, Visible = false })
-		end
-
-		d.Box3D = {}
-		for i = 1, 12 do
-			d.Box3D[i] = add("Line", { ZIndex = 3, Visible = false })
-		end
+		d.CornerOutlines, d.Corners, d.Box3D, d.Skel = {}, {}, {}, {}
 
 		d.HealthOutline = add("Square", { Filled = true, Color = BLACK, Thickness = 1, ZIndex = 2, Visible = false })
-		d.HealthBg = add("Square", { Filled = true, Color = Color3.fromRGB(12, 12, 18), Thickness = 1, ZIndex = 3, Visible = false })
-		d.HealthTrail = add("Square", { Filled = true, Color = Color3.fromRGB(255, 240, 210), Thickness = 1, ZIndex = 4, Visible = false })
+		d.HealthBg = add("Square", { Filled = true, Color = Color3.fromRGB(8, 8, 10), Thickness = 1, ZIndex = 3, Visible = false })
+		d.HealthTrail = add("Square", { Filled = true, Color = Color3.fromRGB(255, 255, 255), Thickness = 1, ZIndex = 4, Visible = false })
 		d.HealthFill = add("Square", { Filled = true, Thickness = 1, ZIndex = 5, Visible = false })
 		d.HealthText = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 
@@ -952,11 +943,6 @@ do
 
 		d.TracerOutline = add("Line", { Color = BLACK, ZIndex = 1, Visible = false })
 		d.Tracer = add("Line", { ZIndex = 2, Visible = false })
-
-		d.Skel = {}
-		for i = 1, 14 do
-			d.Skel[i] = add("Line", { ZIndex = 2, Visible = false })
-		end
 
 		d.ArrowOutline = add("Triangle", { Filled = false, Color = BLACK, Thickness = 1.8, ZIndex = 4, Visible = false })
 		d.Arrow = add("Triangle", { Filled = true, Thickness = 1, ZIndex = 5, Visible = false })
@@ -1307,7 +1293,7 @@ do
 		end
 
 		local bh = botY - topY
-		local bw = math.clamp(bh * 0.56, 3, c.viewport.X * 0.85)
+		local bw = math.clamp(bh * 0.48, 3, c.viewport.X * 0.85)
 		local lx, rx = cx - bw * 0.5, cx + bw * 0.5
 		local ty, by = topY, botY
 
@@ -1323,7 +1309,7 @@ do
 			namePrefix = "[T] "
 		end
 
-		local distScale = math.clamp(1 - (dist / math.max(c.maxDist, 1)) * 0.2, 0.82, 1)
+		local distScale = math.clamp(1 - (dist / math.max(c.maxDist, 1)) * 0.12, 0.9, 1)
 		local nameSize = math.max(11, math.floor(c.fontSize * distScale + 0.5))
 		local fadeAlpha = c.fadeDist and clamp01(math.clamp(1 - (dist / c.maxDist), 0.18, 1)) or 1
 
@@ -1343,7 +1329,7 @@ do
 
 			setProp(d.BoxOutline, "Position", pos)
 			setProp(d.BoxOutline, "Size", size)
-			setProp(d.BoxOutline, "Thickness", thick + 2)
+			setProp(d.BoxOutline, "Thickness", thick + 1)
 			setProp(d.BoxOutline, "Transparency", fadeAlpha * 0.85)
 			setProp(d.BoxOutline, "Visible", true)
 
@@ -1371,9 +1357,10 @@ do
 
 		if boxesCfg.Corner and boxesCfg.Corner.Enabled then
 			local cCol = tint(boxesCfg.Corner.RGB or WHITE)
-			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
-			local legW = math.max(2, math.min(math.floor(bw * 0.25), math.floor(bw * 0.45)))
-			local legH = math.max(2, math.min(math.floor(bh * 0.22), math.floor(bh * 0.45)))
+			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 2)
+			local leg = math.max(5, math.floor(math.min(bw, bh) * 0.24))
+			local legW = math.min(leg, bw * 0.42)
+			local legH = math.min(leg, bh * 0.28)
 			local cAlpha = clamp01((1 - toTransparency(boxesCfg.Corner.Transparency)) * fadeAlpha)
 			local segs = {
 				{ v2(lx, ty), v2(lx + legW, ty) }, { v2(lx, ty), v2(lx, ty + legH) },
@@ -1382,8 +1369,12 @@ do
 				{ v2(rx - legW, by), v2(rx, by) }, { v2(rx, by - legH), v2(rx, by) },
 			}
 			for i = 1, 8 do
+				if not d.Corners[i] then
+					d.CornerOutlines[i] = d._add("Line", { Color = BLACK, ZIndex = 2, Visible = false })
+					d.Corners[i] = d._add("Line", { ZIndex = 3, Visible = false })
+				end
 				local s = segs[i]
-				setLine(d.CornerOutlines[i], s[1], s[2], nil, thick + 2, cAlpha * 0.85)
+				setLine(d.CornerOutlines[i], s[1], s[2], nil, thick + 1.5, cAlpha)
 				setLine(d.Corners[i], s[1], s[2], cCol, thick, cAlpha)
 			end
 		else
@@ -1402,6 +1393,9 @@ do
 				local alpha = clamp01((1 - toTransparency(b3.Transparency)) * fadeAlpha)
 				local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
 				for i, e in ipairs(BOX3D_EDGES) do
+					if not d.Box3D[i] then
+						d.Box3D[i] = d._add("Line", { ZIndex = 3, Visible = false })
+					end
 					setLine(d.Box3D[i], pts[e[1]], pts[e[2]], col, thick, alpha)
 				end
 				drewBox3D = true
@@ -1414,8 +1408,8 @@ do
 		local hpFrac = clamp01(entity.DisplayHealthFrac)
 		local trailFrac = clamp01(math.max(hpFrac, entity.TrailHealthFrac))
 		if healthCfg.Enabled then
-			local barW = math.clamp(math.floor((tonumber(healthCfg.Width) or 3) + 0.5), 2, 6)
-			local barX = lx - barW - 5
+			local barW = math.clamp(math.floor((tonumber(healthCfg.Width) or 2) + 0.5), 2, 4)
+			local barX = lx - barW - 3
 			local barY = ty
 			local barH = math.max(6, bh)
 			local fillH = math.max(1, math.floor(barH * hpFrac + 0.5))
@@ -1436,10 +1430,10 @@ do
 			setProp(d.HealthBg, "Transparency", hpAlpha * 0.8)
 			setProp(d.HealthBg, "Visible", true)
 
-			if trailH > fillH then
+			if trailH > fillH + 1 then
 				setProp(d.HealthTrail, "Position", v2(barX, barY + (barH - trailH)))
 				setProp(d.HealthTrail, "Size", v2(barW, trailH))
-				setProp(d.HealthTrail, "Transparency", hpAlpha * 0.7)
+				setProp(d.HealthTrail, "Transparency", hpAlpha * 0.22)
 				setProp(d.HealthTrail, "Visible", true)
 			else
 				setProp(d.HealthTrail, "Visible", false)
@@ -1484,14 +1478,14 @@ do
 			setProp(d.Name, "Size", nameSize)
 			setProp(d.Name, "Color", nameColor)
 			setProp(d.Name, "Transparency", fadeAlpha)
-			setProp(d.Name, "Position", v2(cx, ty - nameSize - 4))
+			setProp(d.Name, "Position", v2(cx, ty - nameSize - 2))
 			setProp(d.Name, "Visible", true)
 		else
 			setProp(d.Name, "Visible", false)
 		end
 
-		local bottomY = by + 3
-		local subSize = math.max(10, nameSize - 1)
+		local bottomY = by + 2
+		local subSize = math.max(10, nameSize - 2)
 
 		if distCfg.Enabled and not distTop then
 			setProp(d.Dist, "Text", string.format("%dm", math.floor(dist + 0.5)))
@@ -1508,15 +1502,18 @@ do
 
 		local weapCfg = c.weapCfg
 		if weapCfg.Enabled then
-			local wName = entity.WeaponName or "None"
-			local armed = wName ~= "None" and wName ~= ""
-			setProp(d.Weapon, "Text", armed and wName or "Unarmed")
-			setProp(d.Weapon, "Font", DrawingFont)
-			setProp(d.Weapon, "Size", subSize)
-			setProp(d.Weapon, "Color", armed and (weapCfg.WeaponTextRGB or weapCfg.RGB or Color3.fromRGB(172, 142, 255)) or Color3.fromRGB(185, 192, 210))
-			setProp(d.Weapon, "Transparency", fadeAlpha)
-			setProp(d.Weapon, "Position", v2(cx, bottomY))
-			setProp(d.Weapon, "Visible", true)
+			local wName = entity.WeaponName or ""
+			if wName ~= "" and wName ~= "None" then
+				setProp(d.Weapon, "Text", wName)
+				setProp(d.Weapon, "Font", DrawingFont)
+				setProp(d.Weapon, "Size", subSize)
+				setProp(d.Weapon, "Color", weapCfg.WeaponTextRGB or weapCfg.RGB or Color3.fromRGB(176, 182, 194))
+				setProp(d.Weapon, "Transparency", fadeAlpha * 0.92)
+				setProp(d.Weapon, "Position", v2(cx, bottomY))
+				setProp(d.Weapon, "Visible", true)
+			else
+				setProp(d.Weapon, "Visible", false)
+			end
 		else
 			setProp(d.Weapon, "Visible", false)
 		end
@@ -1634,7 +1631,7 @@ do
 							line = d._add("Line", { ZIndex = 2, Visible = false })
 							lines[idx] = line
 						end
-						setLine(line, Vector2.new(a.X, a.Y), Vector2.new(b.X, b.Y), sCol, sThick, sAlpha)
+						setLine(line, Vector2.new(a.X, a.Y), Vector2.new(b.X, b.Y), sCol, math.clamp(sThick, 1, 2), sAlpha)
 						idx += 1
 					end
 				end
@@ -1697,7 +1694,7 @@ do
 		refreshOffset()
 		ctx.center = Vector2.new(ctx.viewport.X * 0.5 + OffX, ctx.viewport.Y * 0.5 + OffY)
 		ctx.maxDist = tonumber(cfg.MaxDistance) or 600
-		ctx.fontSize = math.max(13, math.clamp(tonumber(cfg.FontSize) or 13, 9, 26) + 2)
+		ctx.fontSize = math.clamp(tonumber(cfg.FontSize) or 12, 11, 18)
 		ctx.fadeDist = cfg.FadeOut and cfg.FadeOut.OnDistance == true
 		ctx.optCfg = cfg.Options or DEFAULT_CONFIG.Options
 		ctx.boxesCfg = drawCfg.Boxes or D.Boxes
