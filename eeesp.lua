@@ -125,28 +125,28 @@ do
 			Boxes = {
 				Thickness = 1,
 				Animate = false,
-				Smooth = true,
+				Smooth = false,
 				RotationSpeed = 180,
 				Gradient = false,
 				GradientRGB1 = Color3.fromRGB(255, 255, 255),
 				GradientRGB2 = Color3.fromRGB(180, 180, 180),
 				Filled = { Enabled = false, Transparency = 0.9, RGB = Color3.fromRGB(0, 0, 0) },
-				Full = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Bounding = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Corner = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				Full = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				Bounding = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				Corner = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
 				Box3D = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
 			},
 			Healthbar = {
 				Enabled = true,
-				HealthText = false,
-				Lerp = true,
+				HealthText = true,
+				Lerp = false,
 				Width = 2,
 				Transparency = 0,
 				HealthTextTransparency = 0,
-				HealthTextRGB = Color3.fromRGB(255, 255, 255),
+				HealthTextRGB = Color3.fromRGB(0, 255, 0),
 				Gradient = true,
-				GradientRGB1 = Color3.fromRGB(230, 70, 80),
-				GradientRGB2 = Color3.fromRGB(110, 230, 140),
+				GradientRGB1 = Color3.fromRGB(255, 40, 40),
+				GradientRGB2 = Color3.fromRGB(0, 255, 0),
 			},
 			Names = {
 				Enabled = true,
@@ -162,8 +162,8 @@ do
 			},
 			Weapons = {
 				Enabled = true,
-				WeaponTextRGB = Color3.fromRGB(176, 182, 194),
-				RGB = Color3.fromRGB(176, 182, 194),
+				WeaponTextRGB = Color3.fromRGB(255, 255, 255),
+				RGB = Color3.fromRGB(255, 255, 255),
 				Transparency = 0,
 			},
 			Flags = { Enabled = false, RGB = Color3.fromRGB(224, 228, 242) },
@@ -930,9 +930,9 @@ do
 		d.HealthFill = add("Square", { Filled = true, Thickness = 1, ZIndex = 5, Visible = false })
 		d.HealthText = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 
-		d.Name = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
-		d.Dist = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
-		d.Weapon = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Name = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Dist = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Weapon = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 		d.Flags = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 
 		d.HeadDotOutline = add("Circle", { Filled = true, NumSides = 20, Thickness = 1, Color = BLACK, ZIndex = 4, Visible = false })
@@ -1172,6 +1172,36 @@ do
 		return c1:Lerp(c2, t)
 	end
 
+	local function textWidth(text, size)
+		text = tostring(text)
+		local w = 0
+		for i = 1, #text do
+			local b = string.byte(text, i)
+			if b == 32 then
+				w += 0.32
+			elseif b >= 48 and b <= 57 then
+				w += 0.55
+			elseif b >= 65 and b <= 90 then
+				w += 0.62
+			else
+				w += 0.52
+			end
+		end
+		return w * size
+	end
+
+	local function placeText(obj, text, size, cx, y, color, alpha)
+		text = tostring(text)
+		setProp(obj, "Text", text)
+		setProp(obj, "Font", DrawingFont)
+		setProp(obj, "Size", size)
+		setProp(obj, "Center", false)
+		if color then setProp(obj, "Color", color) end
+		setProp(obj, "Transparency", alpha)
+		setProp(obj, "Position", v2(cx - textWidth(text, size) * 0.5, y))
+		setProp(obj, "Visible", true)
+	end
+
 	local function setLine(line, from, to, color, thick, alpha)
 		setProp(line, "From", from)
 		setProp(line, "To", to)
@@ -1292,10 +1322,14 @@ do
 			entity.BoxValid = false
 		end
 
-		local bh = botY - topY
-		local bw = math.clamp(bh * 0.48, 3, c.viewport.X * 0.85)
-		local lx, rx = cx - bw * 0.5, cx + bw * 0.5
-		local ty, by = topY, botY
+		local bh = math.max(8, botY - topY)
+		local bw = math.clamp(bh * 0.55, 6, c.viewport.X * 0.85)
+		local lx = math.floor(cx - bw * 0.5 + 0.5)
+		local ty = math.floor(topY + 0.5)
+		local rx = math.floor(lx + bw + 0.5)
+		local by = math.floor(ty + bh + 0.5)
+		bw, bh = rx - lx, by - ty
+		cx = (lx + rx) * 0.5
 
 		local isFriend = entity.IsWL
 		local distTop = distCfg.Enabled and distCfg.Position == "Top"
@@ -1324,13 +1358,13 @@ do
 				or (boxesCfg.Bounding and boxesCfg.Bounding.RGB)
 				or WHITE
 			local boxColor = tint(base)
-			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 4)
+			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
 			local pos, size = v2(lx, ty), v2(bw, bh)
 
-			setProp(d.BoxOutline, "Position", pos)
-			setProp(d.BoxOutline, "Size", size)
-			setProp(d.BoxOutline, "Thickness", thick + 1)
-			setProp(d.BoxOutline, "Transparency", fadeAlpha * 0.85)
+			setProp(d.BoxOutline, "Position", v2(lx - 1, ty - 1))
+			setProp(d.BoxOutline, "Size", v2(bw + 2, bh + 2))
+			setProp(d.BoxOutline, "Thickness", thick)
+			setProp(d.BoxOutline, "Transparency", fadeAlpha)
 			setProp(d.BoxOutline, "Visible", true)
 
 			setProp(d.Box, "Position", pos)
@@ -1445,16 +1479,16 @@ do
 			setProp(d.HealthFill, "Transparency", hpAlpha)
 			setProp(d.HealthFill, "Visible", true)
 
-			if healthCfg.HealthText and bh >= 12 then
+			if healthCfg.HealthText then
 				local hpStr = tostring(math.floor(curHP + 0.5))
-				local txtSize = math.max(10, nameSize - 2)
-				local estW = #hpStr * (txtSize * 0.58)
-				local textY = math.clamp(barY + (barH - fillH) - txtSize * 0.5, barY - 2, barY + barH - txtSize)
+				local txtSize = nameSize
+				local textY = barY + math.max(0, (barH - txtSize) * 0.5)
 				setProp(d.HealthText, "Text", hpStr)
 				setProp(d.HealthText, "Font", DrawingFont)
 				setProp(d.HealthText, "Size", txtSize)
-				setProp(d.HealthText, "Color", healthCfg.Gradient and hpCol or (healthCfg.HealthTextRGB or WHITE))
-				setProp(d.HealthText, "Position", v2(barX - estW - 5, textY))
+				setProp(d.HealthText, "Center", false)
+				setProp(d.HealthText, "Color", hpCol)
+				setProp(d.HealthText, "Position", v2(barX - textWidth(hpStr, txtSize) - 3, textY))
 				setProp(d.HealthText, "Transparency", clamp01((1 - toTransparency(healthCfg.HealthTextTransparency)) * fadeAlpha))
 				setProp(d.HealthText, "Visible", true)
 			else
@@ -1468,52 +1502,32 @@ do
 			setProp(d.HealthText, "Visible", false)
 		end
 
+		local subSize = nameSize
+
 		if namesCfg.Enabled then
 			local txt = namePrefix .. (namesCfg.UseDisplayName and player.DisplayName or player.Name)
 			if distTop then
-				txt ..= string.format(" [%dm]", math.floor(dist + 0.5))
+				txt ..= string.format(" %dM", math.floor(dist + 0.5))
 			end
-			setProp(d.Name, "Text", txt)
-			setProp(d.Name, "Font", DrawingFont)
-			setProp(d.Name, "Size", nameSize)
-			setProp(d.Name, "Color", nameColor)
-			setProp(d.Name, "Transparency", fadeAlpha)
-			setProp(d.Name, "Position", v2(cx, ty - nameSize - 2))
-			setProp(d.Name, "Visible", true)
+			placeText(d.Name, txt, nameSize, cx, ty - nameSize - 2, nameColor, fadeAlpha)
 		else
 			setProp(d.Name, "Visible", false)
 		end
 
 		local bottomY = by + 2
-		local subSize = math.max(10, nameSize - 2)
 
 		if distCfg.Enabled and not distTop then
-			setProp(d.Dist, "Text", string.format("%dm", math.floor(dist + 0.5)))
-			setProp(d.Dist, "Font", DrawingFont)
-			setProp(d.Dist, "Size", subSize)
-			setProp(d.Dist, "Color", distCfg.RGB or WHITE)
-			setProp(d.Dist, "Transparency", fadeAlpha)
-			setProp(d.Dist, "Position", v2(cx, bottomY))
-			setProp(d.Dist, "Visible", true)
-			bottomY += subSize + 2
+			placeText(d.Dist, string.format("%dM", math.floor(dist + 0.5)), subSize, cx, bottomY, distCfg.RGB or WHITE, fadeAlpha)
+			bottomY += subSize + 1
 		else
 			setProp(d.Dist, "Visible", false)
 		end
 
 		local weapCfg = c.weapCfg
 		if weapCfg.Enabled then
-			local wName = entity.WeaponName or ""
-			if wName ~= "" and wName ~= "None" then
-				setProp(d.Weapon, "Text", wName)
-				setProp(d.Weapon, "Font", DrawingFont)
-				setProp(d.Weapon, "Size", subSize)
-				setProp(d.Weapon, "Color", weapCfg.WeaponTextRGB or weapCfg.RGB or Color3.fromRGB(176, 182, 194))
-				setProp(d.Weapon, "Transparency", fadeAlpha * 0.92)
-				setProp(d.Weapon, "Position", v2(cx, bottomY))
-				setProp(d.Weapon, "Visible", true)
-			else
-				setProp(d.Weapon, "Visible", false)
-			end
+			local wName = entity.WeaponName
+			if wName == nil or wName == "" then wName = "None" end
+			placeText(d.Weapon, wName, subSize, cx, bottomY, weapCfg.WeaponTextRGB or weapCfg.RGB or WHITE, fadeAlpha)
 		else
 			setProp(d.Weapon, "Visible", false)
 		end
