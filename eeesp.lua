@@ -1443,7 +1443,7 @@ do
 		local trailFrac = clamp01(math.max(hpFrac, entity.TrailHealthFrac))
 		if healthCfg.Enabled then
 			local barW = math.clamp(math.floor((tonumber(healthCfg.Width) or 2) + 0.5), 2, 4)
-			local barX = lx - barW - 3
+			local barX = lx - barW - 6
 			local barY = ty
 			local barH = math.max(6, bh)
 			local fillH = math.max(1, math.floor(barH * hpFrac + 0.5))
@@ -1488,7 +1488,7 @@ do
 				setProp(d.HealthText, "Size", txtSize)
 				setProp(d.HealthText, "Center", false)
 				setProp(d.HealthText, "Color", hpCol)
-				setProp(d.HealthText, "Position", v2(barX - textWidth(hpStr, txtSize) - 3, textY))
+				setProp(d.HealthText, "Position", v2(barX - textWidth(hpStr, txtSize) - 8, textY))
 				setProp(d.HealthText, "Transparency", clamp01((1 - toTransparency(healthCfg.HealthTextTransparency)) * fadeAlpha))
 				setProp(d.HealthText, "Visible", true)
 			else
@@ -1503,22 +1503,24 @@ do
 		end
 
 		local subSize = nameSize
+		local pad = math.max(8, math.floor(nameSize * 0.65))
+		local step = nameSize + pad
 
 		if namesCfg.Enabled then
 			local txt = namePrefix .. (namesCfg.UseDisplayName and player.DisplayName or player.Name)
 			if distTop then
-				txt ..= string.format(" %dM", math.floor(dist + 0.5))
+				txt ..= string.format("  %dM", math.floor(dist + 0.5))
 			end
-			placeText(d.Name, txt, nameSize, cx, ty - nameSize - 2, nameColor, fadeAlpha)
+			placeText(d.Name, txt, nameSize, cx, ty - step, nameColor, fadeAlpha)
 		else
 			setProp(d.Name, "Visible", false)
 		end
 
-		local bottomY = by + 2
+		local bottomY = by + pad
 
 		if distCfg.Enabled and not distTop then
 			placeText(d.Dist, string.format("%dM", math.floor(dist + 0.5)), subSize, cx, bottomY, distCfg.RGB or WHITE, fadeAlpha)
-			bottomY += subSize + 1
+			bottomY += step
 		else
 			setProp(d.Dist, "Visible", false)
 		end
@@ -1550,7 +1552,7 @@ do
 				setProp(d.Flags, "Size", math.max(8, c.fontSize - 2))
 				setProp(d.Flags, "Color", flagsCfg.RGB or Color3.fromRGB(224, 228, 242))
 				setProp(d.Flags, "Transparency", fadeAlpha)
-				setProp(d.Flags, "Position", v2(rx + 6, ty))
+				setProp(d.Flags, "Position", v2(rx + 10, ty))
 				setProp(d.Flags, "Visible", true)
 			else
 				setProp(d.Flags, "Visible", false)
