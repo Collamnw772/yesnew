@@ -91,7 +91,7 @@ do
 		TeamCheck = false,
 		MaxDistance = 1500,
 		RefreshRate = 60,
-		FontSize = 12,
+		FontSize = 13,
 		FadeOut = {
 			OnDistance = false,
 			OnDeath = true,
@@ -99,14 +99,14 @@ do
 		},
 		Options = {
 			Teamcheck = true,
-			TeamcheckRGB = Color3.fromRGB(70, 225, 145),
+			TeamcheckRGB = Color3.fromRGB(90, 235, 165),
 			Friendcheck = true,
-			FriendcheckRGB = Color3.fromRGB(95, 190, 255),
+			FriendcheckRGB = Color3.fromRGB(100, 195, 255),
 			Highlight = false,
 			HighlightRGB = Color3.fromRGB(255, 65, 85),
 			VisibleCheck = false,
-			VisibleRGB = Color3.fromRGB(52, 255, 140),
-			HiddenRGB = Color3.fromRGB(255, 70, 90),
+			VisibleRGB = Color3.fromRGB(70, 245, 150),
+			HiddenRGB = Color3.fromRGB(255, 80, 100),
 			UseTeamColor = false,
 		},
 		Drawing = {
@@ -115,62 +115,64 @@ do
 				Mode = "Highlight",
 				Thermal = false,
 				VisibleCheck = false,
-				FillRGB = Color3.fromRGB(255, 255, 255),
+				FillRGB = Color3.fromRGB(115, 130, 255),
 				VisibleRGB = Color3.fromRGB(120, 230, 160),
-				OutlineRGB = Color3.fromRGB(255, 255, 255),
-				Fill_Transparency = 82,
-				Outline_Transparency = 0,
+				OutlineRGB = Color3.fromRGB(205, 215, 255),
+				Fill_Transparency = 78,
+				Outline_Transparency = 45,
 				PulseSpeed = 2.5,
 			},
 			Boxes = {
 				Thickness = 1,
 				Animate = false,
-				Smooth = false,
+				Smooth = true,
 				RotationSpeed = 180,
 				Gradient = false,
-				GradientRGB1 = Color3.fromRGB(255, 255, 255),
-				GradientRGB2 = Color3.fromRGB(180, 180, 180),
-				Filled = { Enabled = false, Transparency = 0.9, RGB = Color3.fromRGB(0, 0, 0) },
-				Full = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Bounding = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Corner = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
-				Box3D = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(255, 255, 255) },
+				GradientRGB1 = Color3.fromRGB(125, 135, 255),
+				GradientRGB2 = Color3.fromRGB(70, 225, 210),
+				GradientFill = true,
+				GradientFillRGB1 = Color3.fromRGB(115, 130, 255),
+				GradientFillRGB2 = Color3.fromRGB(14, 16, 26),
+				Filled = { Enabled = true, Transparency = 0.65, RGB = Color3.fromRGB(115, 130, 255) },
+				Full = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(240, 244, 255) },
+				Bounding = { Enabled = true, Transparency = 0, RGB = Color3.fromRGB(240, 244, 255) },
+				Box3D = { Enabled = false, Transparency = 0, RGB = Color3.fromRGB(240, 244, 255) },
 			},
 			Healthbar = {
 				Enabled = true,
 				HealthText = true,
-				Lerp = false,
-				Width = 2,
+				Lerp = true,
+				Width = 3,
 				Transparency = 0,
 				HealthTextTransparency = 0,
-				HealthTextRGB = Color3.fromRGB(0, 255, 0),
+				HealthTextRGB = Color3.fromRGB(240, 244, 255),
 				Gradient = true,
-				GradientRGB1 = Color3.fromRGB(255, 40, 40),
-				GradientRGB2 = Color3.fromRGB(0, 255, 0),
+				GradientRGB1 = Color3.fromRGB(255, 65, 85),
+				GradientRGB2 = Color3.fromRGB(70, 245, 145),
 			},
 			Names = {
 				Enabled = true,
 				UseDisplayName = false,
 				Transparency = 0,
-				RGB = Color3.fromRGB(245, 245, 245),
+				RGB = Color3.fromRGB(245, 247, 255),
 			},
 			Distances = {
 				Enabled = true,
-				Position = "Top",
+				Position = "Bottom",
 				Transparency = 0,
-				RGB = Color3.fromRGB(170, 176, 188),
+				RGB = Color3.fromRGB(186, 196, 216),
 			},
 			Weapons = {
 				Enabled = true,
-				WeaponTextRGB = Color3.fromRGB(255, 255, 255),
-				RGB = Color3.fromRGB(255, 255, 255),
+				WeaponTextRGB = Color3.fromRGB(170, 175, 255),
+				RGB = Color3.fromRGB(170, 175, 255),
 				Transparency = 0,
 			},
 			Flags = { Enabled = false, RGB = Color3.fromRGB(224, 228, 242) },
 			HeadDot = {
 				Enabled = false,
 				RGB = Color3.fromRGB(255, 90, 110),
-				Radius = 2,
+				Radius = 3,
 				Transparency = 0,
 			},
 			LookLine = {
@@ -389,7 +391,16 @@ do
 	end
 
 	local FrameDrawing = {}
-	FrameDrawing.__index = FrameDrawing
+	function FrameDrawing.__index(self, key)
+		if key == "TextBounds" then
+			local root = rawget(self, "_root")
+			return root and root.TextBounds or Vector2.zero
+		end
+		local method = rawget(FrameDrawing, key)
+		if method ~= nil then return method end
+		local p = rawget(self, "_props")
+		return p and p[key] or nil
+	end
 
 	local function syncLine(obj)
 		local root = obj._root
@@ -412,8 +423,9 @@ do
 		if not (a and b and c) then return end
 		local minX, maxX = math.min(a.X, b.X, c.X), math.max(a.X, b.X, c.X)
 		local minY, maxY = math.min(a.Y, b.Y, c.Y), math.max(a.Y, b.Y, c.Y)
+		local pad = p.Filled == false and 4 or 0
 		root.Position = UDim2.fromOffset((minX + maxX) * 0.5, (minY + maxY) * 0.5)
-		root.Size = UDim2.fromOffset(math.max(maxX - minX, 1), math.max(maxY - minY, 1))
+		root.Size = UDim2.fromOffset(math.max(maxX - minX + pad, 1), math.max(maxY - minY + pad, 1))
 		local bx, by = (b.X + c.X) * 0.5, (b.Y + c.Y) * 0.5
 		root.Rotation = math.deg(math.atan2(a.Y - by, a.X - bx)) + 90
 	end
@@ -483,7 +495,10 @@ do
 				if stroke then stroke.Color = value end
 			elseif key == "Transparency" or key == "Filled" then
 				root.BackgroundTransparency = filled and (1 - alpha) or 1
-				if stroke then stroke.Transparency = filled and 1 or (1 - alpha) end
+				if stroke then
+					stroke.Enabled = not filled
+					stroke.Transparency = filled and 1 or (1 - alpha)
+				end
 			elseif key == "Thickness" then
 				if stroke then stroke.Thickness = math.max(tonumber(value) or 1, 1) end
 			end
@@ -511,7 +526,7 @@ do
 			root = Instance.new("TextLabel")
 			root.BackgroundTransparency = 1
 			root.BorderSizePixel = 0
-			root.Font = Enum.Font.GothamMedium
+			root.Font = Enum.Font.GothamBold
 			root.TextColor3 = WHITE
 			root.TextSize = 13
 			root.TextYAlignment = Enum.TextYAlignment.Top
@@ -528,6 +543,7 @@ do
 				root.AnchorPoint = Vector2.new(0, 0)
 				stroke = Instance.new("UIStroke")
 				stroke.Color = BLACK
+				stroke.Thickness = 1
 				stroke.Enabled = false
 				stroke.Parent = root
 			end
@@ -844,12 +860,22 @@ do
 		{ "Torso", "Left Leg" }, { "Torso", "Right Leg" },
 	}
 
+	local FILL_STRIPS = 8
+	local HEALTH_MID = Color3.fromRGB(255, 205, 65)
+
 	local function verticalExtents(root, head, hum)
 		local rootPos = root.Position
-		local topY = head and (head.Position.Y + head.Size.Y * 0.55) or (rootPos.Y + 2.6)
-		topY = math.max(topY, rootPos.Y + 1.5)
-		local hip = (hum and hum.HipHeight > 0 and (hum.HipHeight + root.Size.Y * 0.5)) or 3.0
-		return topY, rootPos.Y - hip - 0.15
+		local headY = head and (head.Position.Y + head.Size.Y * 0.55) or (rootPos.Y + 2.55)
+		local topY = math.max(headY, rootPos.Y + 0.9)
+		local hip = (hum and hum.HipHeight > 0 and (hum.HipHeight + root.Size.Y * 0.5)) or 2.95
+		local botY = rootPos.Y - hip - 0.1
+		if hum and hum.Sit then
+			botY = rootPos.Y - 1.5
+		elseif head and head.Position.Y < rootPos.Y + 0.6 then
+			topY = math.max(head.Position.Y, rootPos.Y) + 1.1
+			botY = math.min(head.Position.Y, rootPos.Y) - 1.1
+		end
+		return topY, botY
 	end
 
 	local function projectBounds(cam, root, head, hum)
@@ -858,23 +884,63 @@ do
 		if centerVP.Z <= 0.5 then return nil, false end
 
 		local topYWorld, botYWorld = verticalExtents(root, head, hum)
-		local topVP = w2v(cam, Vector3.new(rootPos.X, topYWorld, rootPos.Z))
-		local botVP = w2v(cam, Vector3.new(rootPos.X, botYWorld, rootPos.Z))
-		if topVP.Z <= 0.5 or botVP.Z <= 0.5 then return nil, false end
-
 		local vp = cam.ViewportSize
-		local fovScale = vp.Y / (2 * centerVP.Z * math.tan(math.rad(cam.FieldOfView * 0.5)))
-		local rawTopY = math.min(topVP.Y, botVP.Y)
-		local rawBotY = math.max(topVP.Y, botVP.Y)
-		local projH = rawBotY - rawTopY
-		local midY = (rawTopY + rawBotY) * 0.5
-		local height = math.clamp(projH > 1 and projH or (5.4 * fovScale), 4, vp.Y * 1.35)
-		local width = math.clamp(height * 0.48, 3, vp.X * 0.85)
-		local cx = centerVP.X
-		local top = midY - height * 0.5
-		local bot = midY + height * 0.5
+
+		local look = root.CFrame.LookVector
+		local yaw = math.atan2(-look.X, -look.Z)
+		local base = CFrame.new(rootPos.X, 0, rootPos.Z) * CFrame.Angles(0, yaw, 0)
+		local hx, hz = 1.62, 0.98
+
+		local minX, maxX = math.huge, -math.huge
+		local minY, maxY = math.huge, -math.huge
+		local full3D = true
+		for yi = 0, 1 do
+			local y = yi == 0 and botYWorld or topYWorld
+			for zi = 0, 1 do
+				for xi = 0, 1 do
+					local wp = base * Vector3.new(xi == 0 and -hx or hx, y, zi == 0 and -hz or hz)
+					local cornerVP = w2v(cam, wp)
+					if cornerVP.Z <= 0.25 then
+						full3D = false
+						break
+					end
+					if cornerVP.X < minX then minX = cornerVP.X end
+					if cornerVP.X > maxX then maxX = cornerVP.X end
+					if cornerVP.Y < minY then minY = cornerVP.Y end
+					if cornerVP.Y > maxY then maxY = cornerVP.Y end
+				end
+				if not full3D then break end
+			end
+			if not full3D then break end
+		end
+
+		local cx, top, bot, width, height
+		if full3D then
+			height = math.clamp(maxY - minY, 6, vp.Y * 1.35)
+			width = math.clamp(maxX - minX, height * 0.48, math.max(height * 0.85, 16))
+			width = math.clamp(width, 4, vp.X * 0.85)
+			cx = (minX + maxX) * 0.5
+			local cy = (minY + maxY) * 0.5
+			top = cy - height * 0.5
+			bot = cy + height * 0.5
+		else
+			local topVP = w2v(cam, Vector3.new(rootPos.X, topYWorld, rootPos.Z))
+			local botVP = w2v(cam, Vector3.new(rootPos.X, botYWorld, rootPos.Z))
+			if topVP.Z <= 0.25 or botVP.Z <= 0.25 then return nil, false end
+			local fovScale = vp.Y / (2 * centerVP.Z * math.tan(math.rad(cam.FieldOfView * 0.5)))
+			local rawTopY = math.min(topVP.Y, botVP.Y)
+			local rawBotY = math.max(topVP.Y, botVP.Y)
+			local projH = rawBotY - rawTopY
+			local midY = (rawTopY + rawBotY) * 0.5
+			height = math.clamp(projH > 1 and projH or (5.4 * fovScale), 6, vp.Y * 1.35)
+			width = math.clamp(height * 0.62, 4, vp.X * 0.85)
+			cx = centerVP.X
+			top = midY - height * 0.5
+			bot = midY + height * 0.5
+		end
+
 		local visible = (cx + width * 0.5) >= 0 and (cx - width * 0.5) <= vp.X and bot >= 0 and top <= vp.Y
-		return { CenterX = cx, Top = top, Bottom = bot, Height = height }, visible
+		return { CenterX = cx, Top = top, Bottom = bot, Width = width, Height = height }, visible
 	end
 
 	local BOX3D_EDGES = {
@@ -918,21 +984,22 @@ do
 		end
 		d._add = add
 
-		d.BoxFill = add("Square", { Filled = true, Thickness = 1, ZIndex = 1, Visible = false })
-		d.BoxOutline = add("Square", { Filled = false, Color = BLACK, Thickness = 2, ZIndex = 2, Visible = false })
+		d.BoxFillStrips = {}
+		d.BoxOuter = add("Square", { Filled = false, Color = BLACK, Thickness = 1, ZIndex = 2, Visible = false })
 		d.Box = add("Square", { Filled = false, Thickness = 1, ZIndex = 3, Visible = false })
+		d.BoxInner = add("Square", { Filled = false, Color = BLACK, Thickness = 1, ZIndex = 4, Visible = false })
 
-		d.CornerOutlines, d.Corners, d.Box3D, d.Skel = {}, {}, {}, {}
+		d.Box3D, d.Skel = {}, {}
 
 		d.HealthOutline = add("Square", { Filled = true, Color = BLACK, Thickness = 1, ZIndex = 2, Visible = false })
-		d.HealthBg = add("Square", { Filled = true, Color = Color3.fromRGB(8, 8, 10), Thickness = 1, ZIndex = 3, Visible = false })
-		d.HealthTrail = add("Square", { Filled = true, Color = Color3.fromRGB(255, 255, 255), Thickness = 1, ZIndex = 4, Visible = false })
+		d.HealthBg = add("Square", { Filled = true, Color = Color3.fromRGB(18, 18, 24), Thickness = 1, ZIndex = 3, Visible = false })
+		d.HealthTrail = add("Square", { Filled = true, Color = Color3.fromRGB(255, 245, 225), Thickness = 1, ZIndex = 4, Visible = false })
 		d.HealthFill = add("Square", { Filled = true, Thickness = 1, ZIndex = 5, Visible = false })
 		d.HealthText = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 
-		d.Name = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
-		d.Dist = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
-		d.Weapon = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Name = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Dist = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
+		d.Weapon = add("Text", { Center = true, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 		d.Flags = add("Text", { Center = false, Outline = true, OutlineColor = BLACK, Font = DrawingFont, ZIndex = 6, Visible = false })
 
 		d.HeadDotOutline = add("Circle", { Filled = true, NumSides = 20, Thickness = 1, Color = BLACK, ZIndex = 4, Visible = false })
@@ -1180,7 +1247,7 @@ do
 			if b == 32 then
 				w += 0.32
 			elseif b >= 48 and b <= 57 then
-				w += 0.55
+				w += 0.56
 			elseif b >= 65 and b <= 90 then
 				w += 0.62
 			else
@@ -1190,16 +1257,36 @@ do
 		return w * size
 	end
 
+	local function getTextWidth(obj, text, size)
+		if obj then
+			local ok, tb = pcall(function() return obj.TextBounds end)
+			if ok and typeof(tb) == "Vector2" and tb.X > 1 then
+				return tb.X
+			end
+		end
+		return textWidth(text, size)
+	end
+
 	local function placeText(obj, text, size, cx, y, color, alpha)
 		text = tostring(text)
 		setProp(obj, "Text", text)
 		setProp(obj, "Font", DrawingFont)
 		setProp(obj, "Size", size)
-		setProp(obj, "Center", false)
+		setProp(obj, "Center", true)
 		if color then setProp(obj, "Color", color) end
 		setProp(obj, "Transparency", alpha)
-		setProp(obj, "Position", v2(cx - textWidth(text, size) * 0.5, y))
+		setProp(obj, "Position", v2(cx, y))
 		setProp(obj, "Visible", true)
+	end
+
+	local function healthColor(lowCol, highCol, frac)
+		if lowCol.R > 0.7 and lowCol.G < 0.4 and highCol.G > 0.7 and highCol.R < 0.4 then
+			if frac < 0.5 then
+				return lowCol:Lerp(HEALTH_MID, frac * 2)
+			end
+			return HEALTH_MID:Lerp(highCol, (frac - 0.5) * 2)
+		end
+		return lowCol:Lerp(highCol, frac)
 	end
 
 	local function setLine(line, from, to, color, thick, alpha)
@@ -1305,25 +1392,26 @@ do
 		setProp(d.Arrow, "Visible", false)
 		setProp(d.ArrowOutline, "Visible", false)
 
-		local cx, topY, botY = bounds.CenterX, bounds.Top, bounds.Bottom
+		local cx, topY, botY, rawW = bounds.CenterX, bounds.Top, bounds.Bottom, bounds.Width
 		if boxesCfg.Smooth == true then
 			local sm = entity.Smooth
 			if not entity.BoxValid then
-				sm.cx, sm.top, sm.bot = cx, topY, botY
+				sm.cx, sm.top, sm.bot, sm.w = cx, topY, botY, rawW
 				entity.BoxValid = true
 			else
 				local a = c.boxAlpha
 				sm.cx += (cx - sm.cx) * a
 				sm.top += (topY - sm.top) * a
 				sm.bot += (botY - sm.bot) * a
+				sm.w += (rawW - sm.w) * a
 			end
-			cx, topY, botY = sm.cx, sm.top, sm.bot
+			cx, topY, botY, rawW = sm.cx, sm.top, sm.bot, sm.w
 		else
 			entity.BoxValid = false
 		end
 
 		local bh = math.max(8, botY - topY)
-		local bw = math.clamp(bh * 0.55, 6, c.viewport.X * 0.85)
+		local bw = math.clamp(rawW, 6, c.viewport.X * 0.85)
 		local lx = math.floor(cx - bw * 0.5 + 0.5)
 		local ty = math.floor(topY + 0.5)
 		local rx = math.floor(lx + bw + 0.5)
@@ -1341,10 +1429,10 @@ do
 			nameColor = opt.FriendcheckRGB or nameColor
 		elseif opt.Teamcheck and isTeam then
 			namePrefix = "[T] "
+			nameColor = opt.TeamcheckRGB or nameColor
 		end
 
-		local distScale = math.clamp(1 - (dist / math.max(c.maxDist, 1)) * 0.12, 0.9, 1)
-		local nameSize = math.max(11, math.floor(c.fontSize * distScale + 0.5))
+		local nameSize = math.clamp(math.floor(c.fontSize + 0.5), 10, 24)
 		local fadeAlpha = c.fadeDist and clamp01(math.clamp(1 - (dist / c.maxDist), 0.18, 1)) or 1
 
 		local function tint(base)
@@ -1353,69 +1441,94 @@ do
 		end
 
 		local fullOn = (boxesCfg.Full and boxesCfg.Full.Enabled) or (boxesCfg.Bounding and boxesCfg.Bounding.Enabled)
-		if fullOn then
-			local base = (boxesCfg.Full and boxesCfg.Full.Enabled and boxesCfg.Full.RGB)
-				or (boxesCfg.Bounding and boxesCfg.Bounding.RGB)
-				or WHITE
-			local boxColor = tint(base)
-			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
-			local pos, size = v2(lx, ty), v2(bw, bh)
+		local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
+		local pad = fullOn and math.max(1, math.ceil(thick * 0.5)) or 0
 
-			setProp(d.BoxOutline, "Position", v2(lx - 1, ty - 1))
-			setProp(d.BoxOutline, "Size", v2(bw + 2, bh + 2))
-			setProp(d.BoxOutline, "Thickness", thick)
-			setProp(d.BoxOutline, "Transparency", fadeAlpha)
-			setProp(d.BoxOutline, "Visible", true)
+		local filledCfg = boxesCfg.Filled
+		if filledCfg and filledCfg.Enabled then
+			local fx, fy = lx + pad, ty + pad
+			local fw, fh = math.max(1, bw - pad * 2), math.max(1, bh - pad * 2)
+			local fillAlpha = clamp01((1 - toTransparency(filledCfg.Transparency)) * fadeAlpha)
+			local gradFill = boxesCfg.GradientFill == true and fh >= 16
+			local strips = d.BoxFillStrips
 
-			setProp(d.Box, "Position", pos)
-			setProp(d.Box, "Size", size)
-			setProp(d.Box, "Color", boxColor)
-			setProp(d.Box, "Thickness", thick)
-			setProp(d.Box, "Transparency", fadeAlpha)
-			setProp(d.Box, "Visible", true)
-
-			if boxesCfg.Filled and boxesCfg.Filled.Enabled then
-				setProp(d.BoxFill, "Position", pos)
-				setProp(d.BoxFill, "Size", size)
-				setProp(d.BoxFill, "Color", boxesCfg.Filled.RGB or Color3.fromRGB(14, 14, 22))
-				setProp(d.BoxFill, "Transparency", clamp01((1 - toTransparency(boxesCfg.Filled.Transparency)) * fadeAlpha))
-				setProp(d.BoxFill, "Visible", true)
+			if gradFill then
+				local cTop = resolveColor(boxesCfg.GradientFillRGB1 or filledCfg.RGB or Color3.fromRGB(115, 130, 255), entity, opt)
+				local cBot = boxesCfg.GradientFillRGB2 or Color3.fromRGB(14, 16, 26)
+				for i = 1, FILL_STRIPS do
+					local strip = strips[i]
+					if not strip then
+						strip = d._add("Square", { Filled = true, Thickness = 1, ZIndex = 1, Visible = false })
+						strips[i] = strip
+					end
+					local y0 = fy + math.floor(fh * (i - 1) / FILL_STRIPS + 0.5)
+					local y1 = fy + math.floor(fh * i / FILL_STRIPS + 0.5)
+					local sh = y1 - y0
+					if sh >= 1 then
+						local t = (i - 0.5) / FILL_STRIPS
+						setProp(strip, "Position", v2(fx, y0))
+						setProp(strip, "Size", v2(fw, sh))
+						setProp(strip, "Color", cTop:Lerp(cBot, t))
+						setProp(strip, "Transparency", clamp01(fillAlpha * (0.55 + 0.45 * t)))
+						setProp(strip, "Visible", true)
+					else
+						setProp(strip, "Visible", false)
+					end
+				end
 			else
-				setProp(d.BoxFill, "Visible", false)
+				local strip = strips[1]
+				if not strip then
+					strip = d._add("Square", { Filled = true, Thickness = 1, ZIndex = 1, Visible = false })
+					strips[1] = strip
+				end
+				setProp(strip, "Position", v2(fx, fy))
+				setProp(strip, "Size", v2(fw, fh))
+				setProp(strip, "Color", resolveColor(filledCfg.RGB or Color3.fromRGB(14, 16, 26), entity, opt))
+				setProp(strip, "Transparency", fillAlpha)
+				setProp(strip, "Visible", true)
+				for i = 2, #strips do
+					setProp(strips[i], "Visible", false)
+				end
 			end
 		else
-			setProp(d.BoxOutline, "Visible", false)
-			setProp(d.Box, "Visible", false)
-			setProp(d.BoxFill, "Visible", false)
+			for i = 1, #d.BoxFillStrips do
+				setProp(d.BoxFillStrips[i], "Visible", false)
+			end
 		end
 
-		if boxesCfg.Corner and boxesCfg.Corner.Enabled then
-			local cCol = tint(boxesCfg.Corner.RGB or WHITE)
-			local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 2)
-			local leg = math.max(5, math.floor(math.min(bw, bh) * 0.24))
-			local legW = math.min(leg, bw * 0.42)
-			local legH = math.min(leg, bh * 0.28)
-			local cAlpha = clamp01((1 - toTransparency(boxesCfg.Corner.Transparency)) * fadeAlpha)
-			local segs = {
-				{ v2(lx, ty), v2(lx + legW, ty) }, { v2(lx, ty), v2(lx, ty + legH) },
-				{ v2(rx - legW, ty), v2(rx, ty) }, { v2(rx, ty), v2(rx, ty + legH) },
-				{ v2(lx, by - legH), v2(lx, by) }, { v2(lx, by), v2(lx + legW, by) },
-				{ v2(rx - legW, by), v2(rx, by) }, { v2(rx, by - legH), v2(rx, by) },
-			}
-			for i = 1, 8 do
-				if not d.Corners[i] then
-					d.CornerOutlines[i] = d._add("Line", { Color = BLACK, ZIndex = 2, Visible = false })
-					d.Corners[i] = d._add("Line", { ZIndex = 3, Visible = false })
-				end
-				local s = segs[i]
-				setLine(d.CornerOutlines[i], s[1], s[2], nil, thick + 1.5, cAlpha)
-				setLine(d.Corners[i], s[1], s[2], cCol, thick, cAlpha)
+		if fullOn then
+			local activeBox = (boxesCfg.Full and boxesCfg.Full.Enabled and boxesCfg.Full)
+				or (boxesCfg.Bounding and boxesCfg.Bounding.Enabled and boxesCfg.Bounding)
+			local base = (activeBox and activeBox.RGB) or WHITE
+			local boxColor = tint(base)
+			local boxAlpha = clamp01((1 - toTransparency((activeBox and activeBox.Transparency) or 0)) * fadeAlpha)
+
+			setProp(d.BoxOuter, "Position", v2(lx - pad, ty - pad))
+			setProp(d.BoxOuter, "Size", v2(bw + pad * 2, bh + pad * 2))
+			setProp(d.BoxOuter, "Thickness", 1)
+			setProp(d.BoxOuter, "Transparency", boxAlpha * 0.9)
+			setProp(d.BoxOuter, "Visible", true)
+
+			setProp(d.Box, "Position", v2(lx, ty))
+			setProp(d.Box, "Size", v2(bw, bh))
+			setProp(d.Box, "Color", boxColor)
+			setProp(d.Box, "Thickness", thick)
+			setProp(d.Box, "Transparency", boxAlpha)
+			setProp(d.Box, "Visible", true)
+
+			if bw >= pad * 2 + 4 and bh >= pad * 2 + 4 then
+				setProp(d.BoxInner, "Position", v2(lx + pad, ty + pad))
+				setProp(d.BoxInner, "Size", v2(bw - pad * 2, bh - pad * 2))
+				setProp(d.BoxInner, "Thickness", 1)
+				setProp(d.BoxInner, "Transparency", boxAlpha * 0.85)
+				setProp(d.BoxInner, "Visible", true)
+			else
+				setProp(d.BoxInner, "Visible", false)
 			end
 		else
-			for i = 1, 8 do
-				setProp(d.CornerOutlines[i], "Visible", false)
-				setProp(d.Corners[i], "Visible", false)
-			end
+			setProp(d.BoxOuter, "Visible", false)
+			setProp(d.Box, "Visible", false)
+			setProp(d.BoxInner, "Visible", false)
 		end
 
 		local b3 = boxesCfg.Box3D
@@ -1425,7 +1538,6 @@ do
 			if pts then
 				local col = tint(b3.RGB or WHITE)
 				local alpha = clamp01((1 - toTransparency(b3.Transparency)) * fadeAlpha)
-				local thick = math.clamp(tonumber(boxesCfg.Thickness) or 1, 1, 3)
 				for i, e in ipairs(BOX3D_EDGES) do
 					if not d.Box3D[i] then
 						d.Box3D[i] = d._add("Line", { ZIndex = 3, Visible = false })
@@ -1442,8 +1554,8 @@ do
 		local hpFrac = clamp01(entity.DisplayHealthFrac)
 		local trailFrac = clamp01(math.max(hpFrac, entity.TrailHealthFrac))
 		if healthCfg.Enabled then
-			local barW = math.clamp(math.floor((tonumber(healthCfg.Width) or 2) + 0.5), 2, 4)
-			local barX = lx - barW - 6
+			local barW = math.clamp(math.floor((tonumber(healthCfg.Width) or 3) + 0.5), 2, 5)
+			local barX = lx - pad - barW - 3
 			local barY = ty
 			local barH = math.max(6, bh)
 			local fillH = math.max(1, math.floor(barH * hpFrac + 0.5))
@@ -1451,23 +1563,23 @@ do
 
 			local lowCol = healthCfg.GradientRGB1 or HEALTH_LOW
 			local highCol = healthCfg.GradientRGB2 or HEALTH_HIGH
-			local hpCol = healthCfg.Gradient and lowCol:Lerp(highCol, hpFrac) or highCol
+			local hpCol = healthCfg.Gradient and healthColor(lowCol, highCol, hpFrac) or highCol
 			local hpAlpha = clamp01((1 - toTransparency(healthCfg.Transparency)) * fadeAlpha)
 
 			setProp(d.HealthOutline, "Position", v2(barX - 1, barY - 1))
 			setProp(d.HealthOutline, "Size", v2(barW + 2, barH + 2))
-			setProp(d.HealthOutline, "Transparency", hpAlpha * 0.9)
+			setProp(d.HealthOutline, "Transparency", hpAlpha * 0.92)
 			setProp(d.HealthOutline, "Visible", true)
 
 			setProp(d.HealthBg, "Position", v2(barX, barY))
 			setProp(d.HealthBg, "Size", v2(barW, barH))
-			setProp(d.HealthBg, "Transparency", hpAlpha * 0.8)
+			setProp(d.HealthBg, "Transparency", hpAlpha * 0.85)
 			setProp(d.HealthBg, "Visible", true)
 
 			if trailH > fillH + 1 then
 				setProp(d.HealthTrail, "Position", v2(barX, barY + (barH - trailH)))
 				setProp(d.HealthTrail, "Size", v2(barW, trailH))
-				setProp(d.HealthTrail, "Transparency", hpAlpha * 0.22)
+				setProp(d.HealthTrail, "Transparency", hpAlpha * 0.65)
 				setProp(d.HealthTrail, "Visible", true)
 			else
 				setProp(d.HealthTrail, "Visible", false)
@@ -1479,16 +1591,16 @@ do
 			setProp(d.HealthFill, "Transparency", hpAlpha)
 			setProp(d.HealthFill, "Visible", true)
 
-			if healthCfg.HealthText then
+			if healthCfg.HealthText and bh >= 12 then
 				local hpStr = tostring(math.floor(curHP + 0.5))
-				local txtSize = nameSize
-				local textY = barY + math.max(0, (barH - txtSize) * 0.5)
+				local txtSize = math.max(9, nameSize - 2)
+				local textY = math.clamp(barY + (barH - fillH) - txtSize * 0.5, barY - 2, barY + barH - txtSize + 2)
 				setProp(d.HealthText, "Text", hpStr)
 				setProp(d.HealthText, "Font", DrawingFont)
 				setProp(d.HealthText, "Size", txtSize)
 				setProp(d.HealthText, "Center", false)
-				setProp(d.HealthText, "Color", hpCol)
-				setProp(d.HealthText, "Position", v2(barX - textWidth(hpStr, txtSize) - 8, textY))
+				setProp(d.HealthText, "Color", healthCfg.Gradient and hpCol or (healthCfg.HealthTextRGB or hpCol))
+				setProp(d.HealthText, "Position", v2(barX - getTextWidth(d.HealthText, hpStr, txtSize) - 4, textY))
 				setProp(d.HealthText, "Transparency", clamp01((1 - toTransparency(healthCfg.HealthTextTransparency)) * fadeAlpha))
 				setProp(d.HealthText, "Visible", true)
 			else
@@ -1502,25 +1614,26 @@ do
 			setProp(d.HealthText, "Visible", false)
 		end
 
-		local subSize = nameSize
-		local pad = math.max(8, math.floor(nameSize * 0.65))
-		local step = nameSize + pad
+		local subSize = math.max(10, nameSize - 1)
+		local lineStep = subSize + 2
 
 		if namesCfg.Enabled then
 			local txt = namePrefix .. (namesCfg.UseDisplayName and player.DisplayName or player.Name)
 			if distTop then
-				txt ..= string.format("  %dM", math.floor(dist + 0.5))
+				txt ..= string.format(" [%dm]", math.floor(dist + 0.5))
 			end
-			placeText(d.Name, txt, nameSize, cx, ty - step, nameColor, fadeAlpha)
+			local nameAlpha = clamp01((1 - toTransparency(namesCfg.Transparency or 0)) * fadeAlpha)
+			placeText(d.Name, txt, nameSize, cx, ty - pad - nameSize - 3, nameColor, nameAlpha)
 		else
 			setProp(d.Name, "Visible", false)
 		end
 
-		local bottomY = by + pad
+		local bottomY = by + pad + 2
 
 		if distCfg.Enabled and not distTop then
-			placeText(d.Dist, string.format("%dM", math.floor(dist + 0.5)), subSize, cx, bottomY, distCfg.RGB or WHITE, fadeAlpha)
-			bottomY += step
+			local distAlpha = clamp01((1 - toTransparency(distCfg.Transparency or 0)) * fadeAlpha)
+			placeText(d.Dist, string.format("%dm", math.floor(dist + 0.5)), subSize, cx, bottomY, distCfg.RGB or Color3.fromRGB(186, 196, 216), distAlpha)
+			bottomY += lineStep
 		else
 			setProp(d.Dist, "Visible", false)
 		end
@@ -1528,8 +1641,10 @@ do
 		local weapCfg = c.weapCfg
 		if weapCfg.Enabled then
 			local wName = entity.WeaponName
-			if wName == nil or wName == "" then wName = "None" end
-			placeText(d.Weapon, wName, subSize, cx, bottomY, weapCfg.WeaponTextRGB or weapCfg.RGB or WHITE, fadeAlpha)
+			local armed = wName ~= nil and wName ~= "" and wName ~= "None"
+			local weapAlpha = clamp01((1 - toTransparency(weapCfg.Transparency or 0)) * fadeAlpha)
+			local weapCol = armed and (weapCfg.WeaponTextRGB or weapCfg.RGB or Color3.fromRGB(170, 175, 255)) or Color3.fromRGB(135, 142, 158)
+			placeText(d.Weapon, armed and wName or "Unarmed", subSize, cx, bottomY, weapCol, armed and weapAlpha or weapAlpha * 0.78)
 		else
 			setProp(d.Weapon, "Visible", false)
 		end
@@ -1549,10 +1664,11 @@ do
 
 			if #lines > 0 then
 				setProp(d.Flags, "Text", table.concat(lines, "\n"))
-				setProp(d.Flags, "Size", math.max(8, c.fontSize - 2))
+				setProp(d.Flags, "Font", DrawingFont)
+				setProp(d.Flags, "Size", math.max(9, nameSize - 2))
 				setProp(d.Flags, "Color", flagsCfg.RGB or Color3.fromRGB(224, 228, 242))
 				setProp(d.Flags, "Transparency", fadeAlpha)
-				setProp(d.Flags, "Position", v2(rx + 10, ty))
+				setProp(d.Flags, "Position", v2(rx + pad + 4, ty))
 				setProp(d.Flags, "Visible", true)
 			else
 				setProp(d.Flags, "Visible", false)
@@ -1594,10 +1710,10 @@ do
 			if tipVP.Z > 0.1 then
 				local a = Vector2.new(headVP.X, headVP.Y)
 				local b = Vector2.new(tipVP.X, tipVP.Y)
-				local thick = tonumber(lookCfg.Thickness) or 1.4
+				local lookThick = tonumber(lookCfg.Thickness) or 1.4
 				local alpha = clamp01((1 - toTransparency(lookCfg.Transparency)) * fadeAlpha)
-				setLine(d.LookOutline, a, b, nil, thick + 1.8, alpha * 0.55)
-				setLine(d.Look, a, b, lookCfg.RGB or Color3.fromRGB(255, 220, 90), thick, alpha)
+				setLine(d.LookOutline, a, b, nil, lookThick + 1.8, alpha * 0.55)
+				setLine(d.Look, a, b, lookCfg.RGB or Color3.fromRGB(255, 220, 90), lookThick, alpha)
 				drewLook = true
 			end
 		end
@@ -1620,10 +1736,10 @@ do
 				fromVec = Vector2.new(c.viewport.X * 0.5 + OffX, c.viewport.Y - 2 + OffY)
 			end
 			local toVec = Vector2.new(cx, by)
-			local thick = tonumber(tracerCfg.Thickness) or 1.5
+			local trThick = tonumber(tracerCfg.Thickness) or 1.5
 			local alpha = clamp01((1 - toTransparency(tracerCfg.Transparency)) * fadeAlpha)
-			setLine(d.TracerOutline, fromVec, toVec, nil, thick + 1.8, alpha * 0.55)
-			setLine(d.Tracer, fromVec, toVec, resolveColor(tracerCfg.RGB or WHITE, entity, opt), thick, alpha)
+			setLine(d.TracerOutline, fromVec, toVec, nil, trThick + 1.8, alpha * 0.55)
+			setLine(d.Tracer, fromVec, toVec, resolveColor(tracerCfg.RGB or WHITE, entity, opt), trThick, alpha)
 		else
 			setProp(d.Tracer, "Visible", false)
 			setProp(d.TracerOutline, "Visible", false)
@@ -1647,7 +1763,7 @@ do
 							line = d._add("Line", { ZIndex = 2, Visible = false })
 							lines[idx] = line
 						end
-						setLine(line, Vector2.new(a.X, a.Y), Vector2.new(b.X, b.Y), sCol, math.clamp(sThick, 1, 2), sAlpha)
+						setLine(line, Vector2.new(a.X, a.Y), Vector2.new(b.X, b.Y), sCol, math.clamp(sThick, 1, 4), sAlpha)
 						idx += 1
 					end
 				end
@@ -1710,7 +1826,7 @@ do
 		refreshOffset()
 		ctx.center = Vector2.new(ctx.viewport.X * 0.5 + OffX, ctx.viewport.Y * 0.5 + OffY)
 		ctx.maxDist = tonumber(cfg.MaxDistance) or 600
-		ctx.fontSize = math.clamp(tonumber(cfg.FontSize) or 12, 11, 18)
+		ctx.fontSize = math.clamp(tonumber(cfg.FontSize) or 13, 10, 24)
 		ctx.fadeDist = cfg.FadeOut and cfg.FadeOut.OnDistance == true
 		ctx.optCfg = cfg.Options or DEFAULT_CONFIG.Options
 		ctx.boxesCfg = drawCfg.Boxes or D.Boxes
@@ -1968,42 +2084,45 @@ do
 				refreshESP()
 			end,
 		})
-		addColor(fullBox, secBoxes, "Box Color", "BoxFullCol", D.Boxes.Full, "RGB", Color3.fromRGB(255, 255, 255))
-		local cornerBox = addToggle(secBoxes, "Corner Box", "BoxCorner", D.Boxes.Corner, "Enabled", false)
-		addColor(cornerBox, secBoxes, "Corner Color", "BoxCornerCol", D.Boxes.Corner, "RGB", Color3.fromRGB(255, 255, 255))
+		addColor(fullBox, secBoxes, "Box Color", "BoxFullCol", D.Boxes.Full, "RGB", Color3.fromRGB(240, 244, 255))
+		local filledBox = addToggle(secBoxes, "Filled Box", "BoxFilled", D.Boxes.Filled, "Enabled", true)
+		addColor(filledBox, secBoxes, "Fill Color", "BoxFilledCol", D.Boxes.Filled, "RGB", Color3.fromRGB(115, 130, 255))
+		addSlider(secBoxes, "Fill Transparency", "BoxFillTr", D.Boxes.Filled, "Transparency", 0, 0.95, 0.65, 0.05, "")
+		local gradFill = addToggle(secBoxes, "Gradient Fill", "BoxGradFill", D.Boxes, "GradientFill", true)
+		addColor(gradFill, secBoxes, "Fill Top Color", "BoxGradFill1", D.Boxes, "GradientFillRGB1", Color3.fromRGB(115, 130, 255))
+		addColor(gradFill, secBoxes, "Fill Bottom Color", "BoxGradFill2", D.Boxes, "GradientFillRGB2", Color3.fromRGB(14, 16, 26))
 		local box3d = addToggle(secBoxes, "3D Box", "Box3D", D.Boxes.Box3D, "Enabled", false)
-		addColor(box3d, secBoxes, "3D Box Color", "Box3DCol", D.Boxes.Box3D, "RGB", Color3.fromRGB(255, 255, 255))
-		local filledBox = addToggle(secBoxes, "Filled Box", "BoxFilled", D.Boxes.Filled, "Enabled", false)
-		addColor(filledBox, secBoxes, "Fill Color", "BoxFilledCol", D.Boxes.Filled, "RGB", Color3.fromRGB(14, 14, 22))
-		addToggle(secBoxes, "Smooth Boxes", "BoxSmooth", D.Boxes, "Smooth", false)
-		addSlider(secBoxes, "Box Thickness", "BoxThick", D.Boxes, "Thickness", 1, 4, 1, 0.5, "px")
+		addColor(box3d, secBoxes, "3D Box Color", "Box3DCol", D.Boxes.Box3D, "RGB", Color3.fromRGB(240, 244, 255))
+		addToggle(secBoxes, "Smooth Boxes", "BoxSmooth", D.Boxes, "Smooth", true)
+		addSlider(secBoxes, "Box Thickness", "BoxThick", D.Boxes, "Thickness", 1, 3, 1, 1, "px")
 		local gradBox = addToggle(secBoxes, "Box Gradient", "BoxGrad", D.Boxes, "Gradient", false)
-		addColor(gradBox, secBoxes, "Gradient Start", "BoxGrad1", D.Boxes, "GradientRGB1", Color3.fromRGB(139, 92, 246))
-		addColor(gradBox, secBoxes, "Gradient End", "BoxGrad2", D.Boxes, "GradientRGB2", Color3.fromRGB(45, 212, 191))
+		addColor(gradBox, secBoxes, "Gradient Start", "BoxGrad1", D.Boxes, "GradientRGB1", Color3.fromRGB(125, 135, 255))
+		addColor(gradBox, secBoxes, "Gradient End", "BoxGrad2", D.Boxes, "GradientRGB2", Color3.fromRGB(70, 225, 210))
 		addToggle(secBoxes, "Animate Box Gradient", "BoxAnim", D.Boxes, "Animate", false)
 
 		-- Labels
-		local nameTog = addToggle(secLabels, "Player Names", "Names", D.Names, "Enabled", false)
-		addColor(nameTog, secLabels, "Name Color", "NameCol", D.Names, "RGB", Color3.fromRGB(246, 247, 255))
+		local nameTog = addToggle(secLabels, "Player Names", "Names", D.Names, "Enabled", true)
+		addColor(nameTog, secLabels, "Name Color", "NameCol", D.Names, "RGB", Color3.fromRGB(245, 247, 255))
 		addToggle(secLabels, "Use Display Names", "DisplayNames", D.Names, "UseDisplayName", false)
-		local distTog = addToggle(secLabels, "Distances", "Distances", D.Distances, "Enabled", false)
-		addColor(distTog, secLabels, "Distance Color", "DistCol", D.Distances, "RGB", Color3.fromRGB(192, 202, 220))
-		local weapTog = addToggle(secLabels, "Equipped Weapon", "Weapons", D.Weapons, "Enabled", false)
-		addColor(weapTog, secLabels, "Weapon Color", "WeapCol", D.Weapons, "WeaponTextRGB", Color3.fromRGB(172, 142, 255))
+		local distTog = addToggle(secLabels, "Distances", "Distances", D.Distances, "Enabled", true)
+		addColor(distTog, secLabels, "Distance Color", "DistCol", D.Distances, "RGB", Color3.fromRGB(186, 196, 216))
+		addDropdown(secLabels, "Distance Position", "DistPos", D.Distances, "Position", { "Bottom", "Top" }, "Bottom")
+		local weapTog = addToggle(secLabels, "Equipped Weapon", "Weapons", D.Weapons, "Enabled", true)
+		addColor(weapTog, secLabels, "Weapon Color", "WeapCol", D.Weapons, "WeaponTextRGB", Color3.fromRGB(170, 175, 255))
 		addToggle(secLabels, "Status Flags", "Flags", D.Flags, "Enabled", false)
 
 		-- Health
-		addToggle(secHealth, "Health Bar", "HealthBar", D.Healthbar, "Enabled", false)
-		addToggle(secHealth, "Health Text", "HealthText", D.Healthbar, "HealthText", false)
+		addToggle(secHealth, "Health Bar", "HealthBar", D.Healthbar, "Enabled", true)
+		addToggle(secHealth, "Health Text", "HealthText", D.Healthbar, "HealthText", true)
 		addToggle(secHealth, "Smooth Health Lerp", "HealthLerp", D.Healthbar, "Lerp", true)
 		local hpGrad = addToggle(secHealth, "Gradient Health", "HealthGrad", D.Healthbar, "Gradient", true)
-		addColor(hpGrad, secHealth, "Low HP Color", "HPLow", D.Healthbar, "GradientRGB1", Color3.fromRGB(255, 55, 75))
-		addColor(hpGrad, secHealth, "Full HP Color", "HPHigh", D.Healthbar, "GradientRGB2", Color3.fromRGB(55, 245, 135))
+		addColor(hpGrad, secHealth, "Low HP Color", "HPLow", D.Healthbar, "GradientRGB1", Color3.fromRGB(255, 65, 85))
+		addColor(hpGrad, secHealth, "Full HP Color", "HPHigh", D.Healthbar, "GradientRGB2", Color3.fromRGB(70, 245, 145))
 
 		-- Chams
-		local chamTog = addToggle(secChams, "Enable Chams", "ChamsEnabled", D.Chams, "Enabled", false)
-		addColor(chamTog, secChams, "Fill Color", "ChamsFill", D.Chams, "FillRGB", Color3.fromRGB(139, 92, 246))
-		addColor(chamTog, secChams, "Outline Color", "ChamsOutline", D.Chams, "OutlineRGB", Color3.fromRGB(255, 255, 255))
+		local chamTog = addToggle(secChams, "Enable Chams", "ChamsEnabled", D.Chams, "Enabled", true)
+		addColor(chamTog, secChams, "Fill Color", "ChamsFill", D.Chams, "FillRGB", Color3.fromRGB(115, 130, 255))
+		addColor(chamTog, secChams, "Outline Color", "ChamsOutline", D.Chams, "OutlineRGB", Color3.fromRGB(205, 215, 255))
 		local chamModes = { "Highlight", "Thermal", "Pulse", "Dual", "Health", "Rainbow", "Team", "Adornment" }
 		secChams:Dropdown({
 			Name = "Chams Mode",
@@ -2020,8 +2139,8 @@ do
 		})
 		local visTog = addToggle(secChams, "Visible Only (Occluded)", "ChamsVisOnly", D.Chams, "VisibleCheck", false)
 		addColor(visTog, secChams, "Dual Visible Color", "ChamsVisCol", D.Chams, "VisibleRGB", Color3.fromRGB(52, 255, 140))
-		addSlider(secChams, "Fill Transparency", "ChamsFillTr", D.Chams, "Fill_Transparency", 0, 100, 50, 1, "%")
-		addSlider(secChams, "Outline Transparency", "ChamsOutTr", D.Chams, "Outline_Transparency", 0, 100, 10, 1, "%")
+		addSlider(secChams, "Fill Transparency", "ChamsFillTr", D.Chams, "Fill_Transparency", 0, 100, 78, 1, "%")
+		addSlider(secChams, "Outline Transparency", "ChamsOutTr", D.Chams, "Outline_Transparency", 0, 100, 45, 1, "%")
 		addSlider(secChams, "Pulse Speed", "ChamsPulse", D.Chams, "PulseSpeed", 0.5, 8, 2.5, 0.1, "x")
 
 		-- Extras
