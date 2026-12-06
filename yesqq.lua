@@ -6681,7 +6681,7 @@ end
                     })
                 end
 
-                if Self.ESPPreview then
+                if type(rawget(Self, "ESPPreview")) == "table" then
                     MenuSection:Toggle({
                         Name = "ESP Preview",
                         Flag = "ESPPreview",
