@@ -342,13 +342,21 @@ local Library = {
             return false
         end
 
+        local PrevSuppress = Library._SuppressThemeApply
+        Library._SuppressThemeApply = true
+
         for Index, Color in ThemeData do
-            Library:ChangeTheme(Index, Color)
+            Library.Theme[Index] = Color
 
             local SetFunction = SetFlags[Index .. "Theming"]
             if SetFunction then
                 SetFunction(Color, 0)
             end
+        end
+
+        Library._SuppressThemeApply = PrevSuppress
+        if not Library._SuppressThemeApply then
+            Library:RefreshAllThemes()
         end
 
         return true
@@ -366,7 +374,25 @@ local Library = {
             return
         end
 
+        local AnimAccum = 0
+        local AnimStep = 1 / 20 -- 20 Hz cap prevents RenderStepped FPS drops
+
         Library.ColorpickerAnimationConnection = Library:Connect(RunService.RenderStepped, function(DeltaTime)
+            if not next(Library.AnimatedColorpickers) then
+                if Library.ColorpickerAnimationConnection then
+                    Library.ColorpickerAnimationConnection:Disconnect()
+                    Library.ColorpickerAnimationConnection = nil
+                end
+                return
+            end
+
+            AnimAccum += DeltaTime
+            if AnimAccum < AnimStep then
+                return
+            end
+            local StepDt = AnimAccum
+            AnimAccum = 0
+
             local RainbowSpeedSum = 0
             local RainbowCount = 0
 
@@ -379,7 +405,7 @@ local Library = {
             end
 
             if RainbowCount > 0 then
-                Library.RainbowTime += DeltaTime * (RainbowSpeedSum / RainbowCount)
+                Library.RainbowTime += StepDt * (RainbowSpeedSum / RainbowCount)
             end
 
             for Colorpicker in Library.AnimatedColorpickers do
@@ -401,7 +427,7 @@ local Library = {
                 if Mode == "Rainbow" then
                     Color = Color3.fromHSV((Library.RainbowTime * 0.2) % 1, Colorpicker.Saturation, Colorpicker.Value)
                 else
-                    Colorpicker.AnimationTime += DeltaTime * Speed
+                    Colorpicker.AnimationTime += StepDt * Speed
 
                     local Time = Colorpicker.AnimationTime
                     local Primary = Colorpicker.KeyframeOne
@@ -439,6 +465,10 @@ local Library = {
             Library:EnsureColorpickerAnimations()
         else
             Library.AnimatedColorpickers[Colorpicker] = nil
+            if not next(Library.AnimatedColorpickers) and Library.ColorpickerAnimationConnection then
+                Library.ColorpickerAnimationConnection:Disconnect()
+                Library.ColorpickerAnimationConnection = nil
+            end
         end
     end
 
@@ -1045,12 +1075,32 @@ local Library = {
     Library.LoadConfig = function(Self, Config)
         local Decoded = HttpService:JSONDecode(Config)
 
-        local Success, Result = Library:SafeCall(function()
-            for Index, Value in Decoded do 
-                local SetFunction = Library.SetFlags[Index]
+        Library._LoadingConfig = true
+        Library._SuppressThemeApply = true
 
+        local ThemeTouched = false
+        local Success, Result = Library:SafeCall(function()
+            -- Apply SelectedTheme first so custom *Theming overrides win cleanly
+            if Decoded["SelectedTheme"] ~= nil then
+                local ThemeSetter = Library.SetFlags["SelectedTheme"]
+                if ThemeSetter then
+                    ThemeSetter(Decoded["SelectedTheme"])
+                    ThemeTouched = true
+                end
+            end
+
+            for Index, Value in Decoded do
+                if Index == "SelectedTheme" then
+                    continue
+                end
+
+                local SetFunction = Library.SetFlags[Index]
                 if not SetFunction then
                     continue
+                end
+
+                if type(Index) == "string" and string.sub(Index, -7) == "Theming" then
+                    ThemeTouched = true
                 end
 
                 if type(Value) == "table" and Value.Key then 
@@ -1062,6 +1112,13 @@ local Library = {
                 end
             end
         end)
+
+        Library._LoadingConfig = false
+        Library._SuppressThemeApply = false
+
+        if ThemeTouched then
+            Library:RefreshAllThemes()
+        end
 
         return Success, Result
     end
@@ -1130,17 +1187,61 @@ local Library = {
         Library.ThemeMap[Object] = Library.ThemeMap[Object]
     end
 
+    Library.RefreshAllThemes = function(Self)
+        local WriteIdx = 1
+        local Stuff = Library.ThemingStuff
+        for ReadIdx = 1, #Stuff do
+            local Entry = Stuff[ReadIdx]
+            local Obj = Entry and Entry.Item
+            if Obj and Obj.Parent ~= nil then
+                for Property, Value in Entry.Properties do
+                    if type(Value) == "string" then
+                        local Col = Library.Theme[Value]
+                        if Col then
+                            Obj[Property] = Col
+                        end
+                    elseif type(Value) == "function" then
+                        Obj[Property] = Value()
+                    end
+                end
+                Stuff[WriteIdx] = Entry
+                WriteIdx += 1
+            elseif Obj then
+                Library.ThemeMap[Obj] = nil
+            end
+        end
+        for ClearIdx = WriteIdx, #Stuff do
+            Stuff[ClearIdx] = nil
+        end
+    end
+
     Library.ChangeTheme = function(Self, Theme, Color)
         Library.Theme[Theme] = Color
+        if Library._SuppressThemeApply then
+            return
+        end
 
-        for _, Item in Library.ThemingStuff do
-            for Property, Value in Item.Properties do
-                if type(Value) == "string" and Value == Theme then
-                    Item.Item[Property] = Color
-                elseif type(Value) == "function" then
-                    Item.Item[Property] = Value()
+        local WriteIdx = 1
+        local Stuff = Library.ThemingStuff
+        for ReadIdx = 1, #Stuff do
+            local Entry = Stuff[ReadIdx]
+            local Obj = Entry and Entry.Item
+            if Obj and Obj.Parent ~= nil then
+                for Property, Value in Entry.Properties do
+                    if type(Value) == "string" and Value == Theme then
+                        Obj[Property] = Color
+                    elseif type(Value) == "function" and Theme == "Accent" then
+                        Obj[Property] = Value()
+                    end
                 end
+                Stuff[WriteIdx] = Entry
+                WriteIdx += 1
+            elseif Obj then
+                Library.ThemeMap[Obj] = nil
             end
+        end
+        for ClearIdx = WriteIdx, #Stuff do
+            Stuff[ClearIdx] = nil
         end
     end
 
@@ -1880,39 +1981,44 @@ local Library = {
                 local AlphaPositionX = math.clamp(Colorpicker.Alpha, 0, 1)
                 local HuePositionY = math.clamp(Colorpicker.Hue, 0, 1)
 
-                local DraggerInfo = FromAnimation and TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.Out) or TweenInfo.new(Library.Animation.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+                local DraggerInfo = TweenInfo.new(Library.Animation.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
-                if FromAnimation then
+                if FromAnimation or Library._LoadingConfig then
                     Colorpicker.Color = Color
                     Colorpicker.HexValue = Colorpicker.Color:ToHex()
-                    Items["ColorpickerButton"].Instance.BackgroundColor3 = Colorpicker.Color
-
-                    if Items["PreviewSwatch"] then
-                        Items["PreviewSwatch"].Instance.BackgroundColor3 = Colorpicker.Color
+                    if Items["ColorpickerButton"].Instance.Parent then
+                        Items["ColorpickerButton"].Instance.BackgroundColor3 = Colorpicker.Color
                     end
 
-                    if Items["HexInput"] and not Items["HexInput"].Instance:IsFocused() then
-                        Items["HexInput"].Instance.Text = string.upper(Colorpicker.HexValue)
-                    end
+                    -- Only update popup internals directly when popup is open (or on config load) — zero Tween spam!
+                    if Colorpicker.IsOpen or Library._LoadingConfig then
+                        if Items["PreviewSwatch"] then
+                            Items["PreviewSwatch"].Instance.BackgroundColor3 = Colorpicker.Color
+                        end
 
-                    if Items["Palette"] then
-                        Items["Palette"].Instance.BackgroundColor3 = Color3.fromHSV(Colorpicker.Hue, 1, 1)
-                    end
+                        if Items["HexInput"] and not Items["HexInput"].Instance:IsFocused() then
+                            Items["HexInput"].Instance.Text = string.upper(Colorpicker.HexValue)
+                        end
 
-                    if Items["Alpha"] then
-                        Items["Alpha"].Instance.BackgroundColor3 = Colorpicker.Color
-                    end
+                        if Items["Palette"] then
+                            Items["Palette"].Instance.BackgroundColor3 = Color3.fromHSV(Colorpicker.Hue, 1, 1)
+                        end
 
-                    if Items["PaletteDragger"] then
-                        Items["PaletteDragger"]:Tween({Position = UDim2.new(PaletteValueX, 0, PaletteValueY, 0)}, DraggerInfo)
-                    end
+                        if Items["Alpha"] then
+                            Items["Alpha"].Instance.BackgroundColor3 = Colorpicker.Color
+                        end
 
-                    if Items["HueDragger"] then
-                        Items["HueDragger"]:Tween({Position = UDim2.new(0.5, 0, HuePositionY, 0)}, DraggerInfo)
-                    end
+                        if Items["PaletteDragger"] then
+                            Items["PaletteDragger"].Instance.Position = UDim2.new(PaletteValueX, 0, PaletteValueY, 0)
+                        end
 
-                    if Items["AlphaDragger"] then
-                        Items["AlphaDragger"]:Tween({Position = UDim2.new(AlphaPositionX, 0, 0.5, 0)}, DraggerInfo)
+                        if Items["HueDragger"] then
+                            Items["HueDragger"].Instance.Position = UDim2.new(0.5, 0, HuePositionY, 0)
+                        end
+
+                        if Items["AlphaDragger"] then
+                            Items["AlphaDragger"].Instance.Position = UDim2.new(AlphaPositionX, 0, 0.5, 0)
+                        end
                     end
 
                     Flags[Colorpicker.Flag] = {
@@ -4161,6 +4267,13 @@ Library.Watermark = function(Self, Params)
             end)
 
             Library:Connect(RunService.RenderStepped, function(DeltaTime)
+                if not Items["ESPPreview"].Instance.Visible then
+                    return
+                end
+                if not IsRotating and not ESPPreview.Spinning and YawVelocity == 0 and PitchVelocity == 0 then
+                    return
+                end
+
                 if not IsRotating then
                     if ESPPreview.Spinning then
                         Yaw = Yaw + SpinSpeed * DeltaTime
@@ -5116,10 +5229,38 @@ end
             end)
 
             function Toggle:Set(Bool)
+                Bool = Bool == true
+                if Library._LoadingConfig and Toggle._Initialized and Toggle.Value == Bool then
+                    return
+                end
+                Toggle._Initialized = true
                 Toggle.Value = Bool 
-                Items["Inline"].Instance:SetAttribute("ToggleValue", Bool == true)
+                Items["Inline"].Instance:SetAttribute("ToggleValue", Bool)
 
-                if Bool then 
+                local Contrast = Library:GetContrastColor(Library.Theme.Accent)
+
+                if Library._LoadingConfig then
+                    if Bool then
+                        Items["Text"]:ChangeItemTheme({TextColor3 = "Text"})
+                        Items["Text"].Instance.TextColor3 = Library.Theme.Text
+                        Items["TrackStroke"]:ChangeItemTheme({Color = "Accent"})
+                        Items["TrackStroke"].Instance.Color = Library.Theme.Accent
+                        Items["Inline"].Instance.BackgroundTransparency = 0
+                        Items["Knob"]:ChangeItemTheme({BackgroundColor3 = function() return Library:GetContrastColor(Library.Theme.Accent) end})
+                        Items["Knob"].Instance.Position = UDim2.new(1, -15, 0.5, 0)
+                        Items["Knob"].Instance.BackgroundColor3 = Contrast
+                    else
+                        Items["Text"]:ChangeItemTheme({TextColor3 = "Inactive Text"})
+                        Items["Text"].Instance.TextColor3 = Library.Theme["Inactive Text"]
+                        Items["TrackStroke"]:ChangeItemTheme({Color = "Outline"})
+                        Items["TrackStroke"].Instance.Color = Library.Theme.Outline
+                        Items["IndicatorOutline"].Instance.BackgroundColor3 = Library.Theme.Background
+                        Items["Inline"].Instance.BackgroundTransparency = 1
+                        Items["Knob"]:ChangeItemTheme({BackgroundColor3 = "Inactive Text"})
+                        Items["Knob"].Instance.Position = UDim2.new(0, 3, 0.5, 0)
+                        Items["Knob"].Instance.BackgroundColor3 = Library.Theme["Inactive Text"]
+                    end
+                elseif Bool then 
                     Items["Text"]:ChangeItemTheme({TextColor3 = "Text"})
                     Items["Text"]:Tween({TextColor3 = Library.Theme.Text})
 
@@ -5128,7 +5269,6 @@ end
 
                     Items["Inline"]:Tween({BackgroundTransparency = 0})
 
-                    local Contrast = Library:GetContrastColor(Library.Theme.Accent)
                     Items["Knob"]:ChangeItemTheme({BackgroundColor3 = function() return Library:GetContrastColor(Library.Theme.Accent) end})
                     Items["Knob"]:Tween({
                         Position = UDim2.new(1, -15, 0.5, 0),
@@ -5612,21 +5752,39 @@ end
             end
 
             function Slider:Set(Value)
-                Slider.Value = Library:Round(math.clamp(Value, Slider.Min, Slider.Max), Slider.Decimals)
+                local RoundedVal = Library:Round(math.clamp(Value, Slider.Min, Slider.Max), Slider.Decimals)
+                if Library._LoadingConfig and Slider._Initialized and Slider.Value == RoundedVal then
+                    return
+                end
+                Slider._Initialized = true
+                Slider.Value = RoundedVal
 
                 local Range = Slider.Max - Slider.Min
                 local Percent = Range ~= 0 and math.clamp((Slider.Value - Slider.Min) / Range, 0, 1) or 0
-                local SlideInfo = TweenInfo.new(Slider.Sliding and 0.08 or Library.Animation.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
 
-                Items["Accent"]:Tween({Size = UDim2.new(Percent, 0, 1, 0)}, SlideInfo)
-                Slider:AnimateValue(Slider.Value)
-
-                Items["DraggerOutline"]:Tween({Position = UDim2.new(Percent, (13 / 2) - (Percent * 13), 0.5, 0)}, SlideInfo)
-
-                if Slider.Value == Slider.Min then 
-                    Items["Accent"]:Tween({BackgroundTransparency = 1}, SlideInfo)
+                if Library._LoadingConfig then
+                    if Slider.ValueTween then
+                        Slider.ValueTween:Disconnect()
+                        Slider.ValueTween = nil
+                    end
+                    Slider.DisplayValue = Slider.Value
+                    Items["Value"].Instance.Text = string.format("%s%s", Slider.Value, Slider.Suffix)
+                    Items["Accent"].Instance.Size = UDim2.new(Percent, 0, 1, 0)
+                    Items["Accent"].Instance.BackgroundTransparency = (Slider.Value == Slider.Min) and 1 or 0
+                    Items["DraggerOutline"].Instance.Position = UDim2.new(Percent, (13 / 2) - (Percent * 13), 0.5, 0)
                 else
-                    Items["Accent"]:Tween({BackgroundTransparency = 0}, SlideInfo)
+                    local SlideInfo = TweenInfo.new(Slider.Sliding and 0.08 or Library.Animation.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+                    Items["Accent"]:Tween({Size = UDim2.new(Percent, 0, 1, 0)}, SlideInfo)
+                    Slider:AnimateValue(Slider.Value)
+
+                    Items["DraggerOutline"]:Tween({Position = UDim2.new(Percent, (13 / 2) - (Percent * 13), 0.5, 0)}, SlideInfo)
+
+                    if Slider.Value == Slider.Min then 
+                        Items["Accent"]:Tween({BackgroundTransparency = 1}, SlideInfo)
+                    else
+                        Items["Accent"]:Tween({BackgroundTransparency = 0}, SlideInfo)
+                    end
                 end
 
                 Flags[Slider.Flag] = Slider.Value
@@ -8440,7 +8598,7 @@ end
                             return
                         end
 
-                        if ThemeReady then
+                        if ThemeReady and not Library._LoadingConfig then
                             Notify("Theme", 'Applied "' .. Value .. '" theme.', SuccessColor)
                         end
                     end
@@ -8529,18 +8687,31 @@ end
             do -- Utilities
                 local ExtraSection = SettingsPage:Section({Name = "Utilities", Side = 1})
 
+                local StreamerSession = 0
+                local StreamerConns = { }
+
+                local function CleanupStreamerConns()
+                    for _, Conn in ipairs(StreamerConns) do
+                        pcall(function() Conn:Disconnect() end)
+                    end
+                    table.clear(StreamerConns)
+                end
+
                 ExtraSection:Toggle({
                     Name = "Streamer / Anonymous Mode",
                     Flag = "UI_AnonymousMode",
                     Default = false,
                     Callback = function(state)
+                        StreamerSession += 1
+                        local MySession = StreamerSession
                         getgenv().StreamerModeEnabled = state
+                        CleanupStreamerConns()
                         if not state then return end
                         task.spawn(function()
                             local lp = Players.LocalPlayer
                             if not lp then return end
                             local name, displayName = lp.Name, lp.DisplayName
-                            local roots, watched = setmetatable({}, { __mode = "k" }), {}
+                            local roots, watched = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
                             local function isText(v) local c = v.ClassName; return c == "TextLabel" or c == "TextButton" or c == "TextBox" end
                             local function censor(v)
                                 local text = v.Text
@@ -8553,27 +8724,32 @@ end
                                 if text and text:find("Streamer", 1, true) then v.Text = text:gsub("Streamer", displayName) end
                             end
                             local function watch(root)
-                                if not root or roots[root] then return end
+                                if not root or roots[root] or StreamerSession ~= MySession then return end
                                 roots[root] = true
                                 for _, v in root:GetDescendants() do
                                     if isText(v) and not watched[v] then
                                         watched[v] = true
                                         censor(v)
-                                        v:GetPropertyChangedSignal("Text"):Connect(function()
-                                            if getgenv().StreamerModeEnabled then censor(v) end
-                                        end)
+                                        table.insert(StreamerConns, v:GetPropertyChangedSignal("Text"):Connect(function()
+                                            if getgenv().StreamerModeEnabled and StreamerSession == MySession then censor(v) end
+                                        end))
                                     end
                                 end
-                                root.ChildAdded:Connect(function(child) task.defer(function() watch(child) end) end)
+                                table.insert(StreamerConns, root.ChildAdded:Connect(function(child)
+                                    if StreamerSession == MySession then
+                                        task.defer(function() watch(child) end)
+                                    end
+                                end))
                             end
                             local pg = lp:WaitForChild("PlayerGui", 10)
-                            if pg then watch(pg) end
+                            if pg and StreamerSession == MySession then watch(pg) end
                             local cg = (typeof(gethui) == "function" and select(2, pcall(gethui))) or CoreGui
-                            if typeof(cg) == "Instance" then pcall(watch, cg) end
-                            while getgenv().StreamerModeEnabled do
+                            if typeof(cg) == "Instance" and StreamerSession == MySession then pcall(watch, cg) end
+                            while getgenv().StreamerModeEnabled and StreamerSession == MySession do
                                 for _, p in Players:GetPlayers() do if p.Character then pcall(watch, p.Character) end end
                                 task.wait(2)
                             end
+                            CleanupStreamerConns()
                             for v in watched do if v.Parent then pcall(uncensor, v) end end
                         end)
                     end
