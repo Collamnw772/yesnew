@@ -59,7 +59,17 @@ local Library = {
         ["ColorpickerWindow"] = 12
     },
 
+    GlobalChatConfig = {
+        Enabled = true,
+        Url = "https://global-chat-worker.external-chat.workers.dev",
+        ApiKey = "39e3171f7611b211a4de86b5973f1d8303e8d0f7e4c1281fc18fe277142946a0",
+        PollInterval = 2.5,
+        MaxMessages = 80,
+        AutoConnect = true,
+    },
+
     -- Ignore below
+    GlobalChatCleanup = nil,
     Threads = { },
     Connections = { },
     SetFlags = { },
@@ -469,6 +479,11 @@ local Library = {
     end
 
     Library.Exit = function(Self)
+        if Library.GlobalChatCleanup then
+            pcall(Library.GlobalChatCleanup)
+            Library.GlobalChatCleanup = nil
+        end
+
         for _, Connection in Library.Connections do 
             Connection:Disconnect()
         end
@@ -7203,7 +7218,1046 @@ end
             return setmetatable(List, Library)
         end
 
+        Library.GlobalChat = function(Self, Params)
+            Params = Params or { }
+
+            local GlobalOverride = (typeof(getgenv) == "function" and type(getgenv().GlobalChatConfig) == "table" and getgenv().GlobalChatConfig) or { }
+            local BaseCfg = Library.GlobalChatConfig or { }
+
+            local Chat = {
+                Name = Params.Name or Params.name or "Global Chat",
+                Icon = Params.Icon or Params.icon or "rbxassetid://138216071763228",
+                Url = Params.Url or Params.url or GlobalOverride.Url or BaseCfg.Url or "",
+                ApiKey = Params.ApiKey or Params.apiKey or GlobalOverride.ApiKey or BaseCfg.ApiKey or "",
+                PollInterval = Params.PollInterval or GlobalOverride.PollInterval or BaseCfg.PollInterval or 2.5,
+                MaxMessages = Params.MaxMessages or GlobalOverride.MaxMessages or BaseCfg.MaxMessages or 80,
+                AutoConnect = Params.AutoConnect ~= nil and Params.AutoConnect or (GlobalOverride.AutoConnect ~= nil and GlobalOverride.AutoConnect or (BaseCfg.AutoConnect ~= false)),
+
+                Window = Self,
+                Connected = false,
+                Mode = "OFFLINE",
+                OnlineCount = 0,
+                LastMessageId = 0,
+                LastSendTime = 0,
+                Disposed = false,
+                Socket = nil,
+                SeenIds = { },
+                RenderedRows = { },
+                Items = { },
+            }
+
+            Self._GlobalChatCreated = true
+
+            local LocalUserId = (LocalPlayer and LocalPlayer.UserId) or 0
+            local ClientId = (LocalUserId > 0 and ("rbx-" .. tostring(LocalUserId))) or ("rbx-anon-" .. tostring(math.random(100000, 999999)))
+
+            local function GetIdentity()
+                if typeof(getgenv) == "function" and getgenv().StreamerModeEnabled then
+                    return "Streamer", "Streamer"
+                end
+                local UName = (LocalPlayer and LocalPlayer.Name) or "Player"
+                local DName = (LocalPlayer and LocalPlayer.DisplayName) or UName
+                return UName, DName
+            end
+
+            local function NormalizeBaseUrl(Raw)
+                if type(Raw) ~= "string" then return "" end
+                Raw = string.gsub(Raw, "^%s+", "")
+                Raw = string.gsub(Raw, "%s+$", "")
+                Raw = string.gsub(Raw, "/+$", "")
+                return Raw
+            end
+
+            local function ToWebSocketUrl(HttpUrl)
+                if string.sub(HttpUrl, 1, 8) == "https://" then
+                    return "wss://" .. string.sub(HttpUrl, 9)
+                elseif string.sub(HttpUrl, 1, 7) == "http://" then
+                    return "ws://" .. string.sub(HttpUrl, 8)
+                end
+                return HttpUrl
+            end
+
+            local function GetRequestFn()
+                return (typeof(request) == "function" and request)
+                    or (typeof(http_request) == "function" and http_request)
+                    or (syn and typeof(syn.request) == "function" and syn.request)
+                    or (http and typeof(http.request) == "function" and http.request)
+                    or nil
+            end
+
+            local function GetWebSocketConnect()
+                if WebSocket and typeof(WebSocket.connect) == "function" then
+                    return WebSocket.connect
+                elseif syn and syn.websocket and typeof(syn.websocket.connect) == "function" then
+                    return syn.websocket.connect
+                elseif fluxus and fluxus.websocket and typeof(fluxus.websocket.connect) == "function" then
+                    return fluxus.websocket.connect
+                end
+                return nil
+            end
+
+            local function ApiRequest(Method, Path, BodyTable)
+                local BaseUrl = NormalizeBaseUrl(Chat.Url)
+                if BaseUrl == "" then
+                    return false, 0, { error = "Global Chat URL is not configured." }
+                end
+
+                local ReqFn = GetRequestFn()
+                if not ReqFn then
+                    return false, 0, { error = "HTTP request API unavailable in this environment." }
+                end
+
+                local Headers = {
+                    ["Accept"] = "application/json",
+                    ["X-API-Key"] = tostring(Chat.ApiKey or ""),
+                }
+
+                local BodyStr = nil
+                if BodyTable ~= nil then
+                    Headers["Content-Type"] = "application/json"
+                    BodyStr = HttpService:JSONEncode(BodyTable)
+                end
+
+                local Ok, Res = pcall(ReqFn, {
+                    Url = BaseUrl .. Path,
+                    Method = Method,
+                    Headers = Headers,
+                    Body = BodyStr,
+                })
+
+                if not Ok or type(Res) ~= "table" then
+                    return false, 0, { error = "Network request failed." }
+                end
+
+                local Status = tonumber(Res.StatusCode) or 0
+                local Decoded = nil
+                if type(Res.Body) == "string" and #Res.Body > 0 then
+                    local DecOk, Data = pcall(function()
+                        return HttpService:JSONDecode(Res.Body)
+                    end)
+                    if DecOk and type(Data) == "table" then
+                        Decoded = Data
+                    end
+                end
+
+                local Success = Status >= 200 and Status < 300
+                return Success, Status, Decoded or { error = "HTTP " .. tostring(Status) }
+            end
+
+            local ChatPage = Self:Page({ Name = Chat.Name, Icon = Chat.Icon })
+            Chat.Page = ChatPage
+
+            -- Replace default 2-column layout with a full-width chat canvas
+            for _, Child in ChatPage.Items["Page"].Instance:GetChildren() do
+                Child:Destroy()
+            end
+
+            local Items = { } do
+                Items["Card"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = ChatPage.Items["Page"].Instance,
+                    Position = UDim2.new(0, 12, 0, 12),
+                    Size = UDim2.new(1, -24, 1, -24),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Inline"]
+                }):AddToTheme({BackgroundColor3 = 'Inline'})
+
+                Library:Create("UICorner", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    CornerRadius = UDim.new(0, 8)
+                })
+
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                -- Top Header Bar
+                Items["Header"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    Size = UDim2.new(1, 0, 0, 42),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Tab"]
+                }):AddToTheme({BackgroundColor3 = 'Tab'})
+
+                Library:Create("UICorner", {
+                    Name = "\0",
+                    Parent = Items["Header"].Instance,
+                    TopLeftRadius = UDim.new(0, 8),
+                    TopRightRadius = UDim.new(0, 8),
+                    BottomLeftRadius = UDim.new(0, 0),
+                    BottomRightRadius = UDim.new(0, 0)
+                })
+
+                Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Header"].Instance,
+                    AnchorPoint = Vector2.new(0, 1),
+                    Position = UDim2.new(0, 0, 1, 0),
+                    Size = UDim2.new(1, 0, 0, 1),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Outline"]
+                }):AddToTheme({BackgroundColor3 = 'Outline'})
+
+                local HeaderLeft = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Header"].Instance,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 10, 0, 0),
+                    Size = UDim2.new(0.55, 0, 1, 0),
+                    BorderSizePixel = 0
+                })
+
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = HeaderLeft.Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDim.new(0, 8),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                local HeaderAccentPill = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = HeaderLeft.Instance,
+                    Size = UDim2.new(0, 3, 0, 16),
+                    LayoutOrder = 1,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Accent"]
+                }):AddToTheme({BackgroundColor3 = 'Accent'})
+                Library:Create("UICorner", { Name = "\0", Parent = HeaderAccentPill.Instance, CornerRadius = UDim.new(1, 0) })
+
+                Items["Title"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize + 1,
+                    Parent = HeaderLeft.Instance,
+                    TextColor3 = Library.Theme["Text"],
+                    Text = Chat.Name,
+                    LayoutOrder = 2,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    BorderSizePixel = 0,
+                    AutomaticSize = Enum.AutomaticSize.XY
+                }):AddToTheme({TextColor3 = 'Text'})
+
+                Items["ModeBadge"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 3,
+                    Parent = HeaderLeft.Instance,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = "OFFLINE",
+                    LayoutOrder = 3,
+                    BackgroundColor3 = Library.Theme["Background"],
+                    Size = UDim2.new(0, 0, 0, 18),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text', BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["ModeBadge"].Instance, CornerRadius = UDim.new(0, 4) })
+                Library:Create("UIPadding", { Name = "\0", Parent = Items["ModeBadge"].Instance, PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["ModeBadge"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                -- Right side of header: Online Pill + Reconnect Button
+                local HeaderRight = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Header"].Instance,
+                    AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, -10, 0, 0),
+                    Size = UDim2.new(0, 0, 1, 0),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0
+                })
+
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = HeaderRight.Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Right,
+                    Padding = UDim.new(0, 8),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["OnlinePill"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = HeaderRight.Instance,
+                    Size = UDim2.new(0, 0, 0, 24),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    LayoutOrder = 1,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["OnlinePill"].Instance, CornerRadius = UDim.new(1, 0) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["OnlinePill"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+                Library:Create("UIPadding", {
+                    Name = "\0",
+                    Parent = Items["OnlinePill"].Instance,
+                    PaddingLeft = UDim.new(0, 9),
+                    PaddingRight = UDim.new(0, 10)
+                })
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = Items["OnlinePill"].Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDim.new(0, 6),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["StatusDot"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["OnlinePill"].Instance,
+                    Size = UDim2.new(0, 7, 0, 7),
+                    LayoutOrder = 1,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Inactive Text"]
+                })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["StatusDot"].Instance, CornerRadius = UDim.new(1, 0) })
+
+                Items["OnlineText"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 2,
+                    Parent = Items["OnlinePill"].Instance,
+                    TextColor3 = Library.Theme["Text"],
+                    Text = "0 online",
+                    LayoutOrder = 2,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    AutomaticSize = Enum.AutomaticSize.XY
+                }):AddToTheme({TextColor3 = 'Text'})
+
+                Items["ReconnectButton"] = Library:Create("TextButton", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 2,
+                    Parent = HeaderRight.Instance,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = "Reconnect",
+                    AutoButtonColor = false,
+                    LayoutOrder = 2,
+                    Size = UDim2.new(0, 0, 0, 24),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({TextColor3 = 'Inactive Text', BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["ReconnectButton"].Instance, CornerRadius = UDim.new(0, 6) })
+                Library:Create("UIPadding", { Name = "\0", Parent = Items["ReconnectButton"].Instance, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) })
+                Items["ReconnectStroke"] = Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["ReconnectButton"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                Items["ReconnectButton"]:OnHover(function()
+                    Items["ReconnectButton"]:Tween({BackgroundColor3 = Library.Theme["Hovered Element"], TextColor3 = Library.Theme["Text"]})
+                    Items["ReconnectStroke"]:Tween({Color = Library.Theme["Accent"]})
+                end, function()
+                    Items["ReconnectButton"]:Tween({BackgroundColor3 = Library.Theme["Background"], TextColor3 = Library.Theme["Inactive Text"]})
+                    Items["ReconnectStroke"]:Tween({Color = Library.Theme["Outline"]})
+                end)
+
+                -- Message Feed
+                Items["Messages"] = Library:Create("ScrollingFrame", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    Position = UDim2.new(0, 0, 0, 42),
+                    Size = UDim2.new(1, 0, 1, -92),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Active = true,
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    ScrollBarThickness = 2,
+                    ScrollBarImageColor3 = Library.Theme["Accent"]
+                }):AddToTheme({ScrollBarImageColor3 = 'Accent'})
+
+                Library:Create("UIPadding", {
+                    Name = "\0",
+                    Parent = Items["Messages"].Instance,
+                    PaddingTop = UDim.new(0, 10),
+                    PaddingBottom = UDim.new(0, 10),
+                    PaddingLeft = UDim.new(0, 10),
+                    PaddingRight = UDim.new(0, 12)
+                })
+
+                Items["MessagesLayout"] = Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = Items["Messages"].Instance,
+                    Padding = UDim.new(0, 6),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["EmptyState"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 1,
+                    Parent = Items["Messages"].Instance,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = "Set GlobalChatConfig.Url and ApiKey to connect to Global Chat.",
+                    TextWrapped = true,
+                    Size = UDim2.new(1, 0, 0, 48),
+                    LayoutOrder = 0,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    TextYAlignment = Enum.TextYAlignment.Center,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text'})
+
+                -- Bottom Composer Bar
+                Items["Composer"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    AnchorPoint = Vector2.new(0, 1),
+                    Position = UDim2.new(0, 0, 1, 0),
+                    Size = UDim2.new(1, 0, 0, 50),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Tab"]
+                }):AddToTheme({BackgroundColor3 = 'Tab'})
+
+                Library:Create("UICorner", {
+                    Name = "\0",
+                    Parent = Items["Composer"].Instance,
+                    TopLeftRadius = UDim.new(0, 0),
+                    TopRightRadius = UDim.new(0, 0),
+                    BottomLeftRadius = UDim.new(0, 8),
+                    BottomRightRadius = UDim.new(0, 8)
+                })
+
+                Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Composer"].Instance,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 1),
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Outline"]
+                }):AddToTheme({BackgroundColor3 = 'Outline'})
+
+                Items["InputBox"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Composer"].Instance,
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 10, 0.5, 0),
+                    Size = UDim2.new(1, -92, 0, 32),
+                    ClipsDescendants = true,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["InputBox"].Instance, CornerRadius = UDim.new(0, 6) })
+                Items["InputStroke"] = Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["InputBox"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                Items["Input"] = Library:Create("TextBox", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 1,
+                    Parent = Items["InputBox"].Instance,
+                    PlaceholderColor3 = Library.Theme["Inactive Text"],
+                    PlaceholderText = "Message Global Chat...",
+                    TextColor3 = Library.Theme["Text"],
+                    Text = "",
+                    Position = UDim2.new(0, 10, 0, 0),
+                    Size = UDim2.new(1, -20, 1, 0),
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ClearTextOnFocus = false,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Text'})
+
+                Items["Input"]:Connect("Focused", function()
+                    Items["InputStroke"]:ChangeItemTheme({Color = "Accent"})
+                    Items["InputStroke"]:Tween({Color = Library.Theme["Accent"]})
+                end)
+
+                Items["Input"]:Connect("FocusLost", function(EnterPressed)
+                    Items["InputStroke"]:ChangeItemTheme({Color = "Outline"})
+                    Items["InputStroke"]:Tween({Color = Library.Theme["Outline"]})
+                    if EnterPressed then
+                        local Text = Items["Input"].Instance.Text
+                        if Text and #string.gsub(Text, "%s+", "") > 0 then
+                            Chat:Send(Text)
+                        end
+                    end
+                end)
+
+                Library:Connect(Items["Input"].Instance:GetPropertyChangedSignal("Text"), function()
+                    local Current = Items["Input"].Instance.Text
+                    if #Current > 240 then
+                        Items["Input"].Instance.Text = string.sub(Current, 1, 240)
+                    end
+                end)
+
+                Items["SendButton"] = Library:Create("TextButton", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 1,
+                    Parent = Items["Composer"].Instance,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -10, 0.5, 0),
+                    Size = UDim2.new(0, 72, 0, 32),
+                    Text = "",
+                    AutoButtonColor = false,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Accent"]
+                }):AddToTheme({BackgroundColor3 = 'Accent'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["SendButton"].Instance, CornerRadius = UDim.new(0, 6) })
+                Library:Create("UIGradient", {
+                    Name = "\0",
+                    Parent = Items["SendButton"].Instance,
+                    Rotation = 90,
+                    Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(218, 218, 232))
+                    })
+                })
+
+                local SendInner = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["SendButton"].Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 1, 0),
+                    BorderSizePixel = 0
+                })
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = SendInner.Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDim.new(0, 5),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["SendIcon"] = Library:Create("ImageLabel", {
+                    Name = "\0",
+                    Parent = SendInner.Instance,
+                    Image = "rbxassetid://77568172255959",
+                    ImageColor3 = Library:GetContrastColor(Library.Theme["Accent"]),
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 13, 0, 13),
+                    LayoutOrder = 1,
+                    BorderSizePixel = 0
+                }):AddToTheme({ImageColor3 = function() return Library:GetContrastColor(Library.Theme["Accent"]) end})
+
+                Items["SendLabel"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 1,
+                    Parent = SendInner.Instance,
+                    TextColor3 = Library:GetContrastColor(Library.Theme["Accent"]),
+                    Text = "Send",
+                    LayoutOrder = 2,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    AutomaticSize = Enum.AutomaticSize.XY
+                }):AddToTheme({TextColor3 = function() return Library:GetContrastColor(Library.Theme["Accent"]) end})
+
+                Items["SendButton"]:OnHover(function()
+                    Items["SendButton"]:Tween({BackgroundTransparency = 0.14})
+                end, function()
+                    Items["SendButton"]:Tween({BackgroundTransparency = 0})
+                end)
+
+                Chat.Items = Items
+            end
+
+            local function SetStatus(Mode, DotColor, EmptyHint)
+                Chat.Mode = Mode
+                if Items["ModeBadge"] and Items["ModeBadge"].Instance.Parent then
+                    Items["ModeBadge"].Instance.Text = Mode
+                end
+                if Items["StatusDot"] and Items["StatusDot"].Instance.Parent then
+                    Items["StatusDot"]:Tween({BackgroundColor3 = DotColor})
+                end
+                if EmptyHint and Items["EmptyState"] and Items["EmptyState"].Instance.Parent and #Chat.RenderedRows == 0 then
+                    Items["EmptyState"].Instance.Text = EmptyHint
+                end
+            end
+
+            function Chat:SetOnlineCount(Count)
+                Chat.OnlineCount = math.max(0, tonumber(Count) or 0)
+                if Items["OnlineText"] and Items["OnlineText"].Instance.Parent then
+                    Items["OnlineText"].Instance.Text = string.format("%d online", Chat.OnlineCount)
+                end
+            end
+
+            local function ScrollToBottom()
+                task.defer(function()
+                    local Scroller = Items["Messages"] and Items["Messages"].Instance
+                    local Layout = Items["MessagesLayout"] and Items["MessagesLayout"].Instance
+                    if not Scroller or not Layout or not Scroller.Parent then return end
+                    local TargetY = math.max(0, Layout.AbsoluteContentSize.Y + 20 - Scroller.AbsoluteSize.Y)
+                    Items["Messages"]:Tween({CanvasPosition = Vector2.new(0, TargetY)}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                end)
+            end
+
+            local function FormatTimestamp(Ms)
+                local Secs = tonumber(Ms)
+                if not Secs or Secs <= 0 then
+                    return os.date("%H:%M")
+                end
+                if Secs > 1e11 then
+                    Secs = math.floor(Secs / 1000)
+                end
+                return os.date("%H:%M", Secs)
+            end
+
+            local function RenderMessage(Msg)
+                if type(Msg) ~= "table" then return end
+                local MsgId = tonumber(Msg.id)
+                if MsgId then
+                    if Chat.SeenIds[MsgId] then
+                        return
+                    end
+                    Chat.SeenIds[MsgId] = true
+                    if MsgId > Chat.LastMessageId then
+                        Chat.LastMessageId = MsgId
+                    end
+                end
+
+                local Content = tostring(Msg.content or "")
+                if Content == "" then return end
+
+                if Items["EmptyState"] and Items["EmptyState"].Instance.Parent then
+                    Items["EmptyState"].Instance.Visible = false
+                end
+
+                local Scroller = Items["Messages"].Instance
+                local Layout = Items["MessagesLayout"].Instance
+                local NearBottom = (Layout.AbsoluteContentSize.Y - (Scroller.CanvasPosition.Y + Scroller.AbsoluteSize.Y)) < 90
+
+                local IsSelf = (tostring(Msg.clientId or "") == ClientId) or (LocalUserId > 0 and tonumber(Msg.userId) == LocalUserId)
+                local SenderDisplay = tostring(Msg.displayName or Msg.username or "Player")
+                local SenderUser = tostring(Msg.username or SenderDisplay)
+                local HeaderLabelText = (SenderDisplay ~= SenderUser) and (SenderDisplay .. "  @" .. SenderUser) or SenderDisplay
+
+                local Row = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Scroller,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    LayoutOrder = MsgId or (#Chat.RenderedRows + 1),
+                    ClipsDescendants = true,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({BackgroundColor3 = 'Background'})
+
+                Library:Create("UICorner", { Name = "\0", Parent = Row.Instance, CornerRadius = UDim.new(0, 6) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Row.Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                if IsSelf then
+                    Library:Create("Frame", {
+                        Name = "\0",
+                        Parent = Row.Instance,
+                        Size = UDim2.new(0, 2, 1, 0),
+                        Position = UDim2.new(0, 0, 0, 0),
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Library.Theme["Accent"]
+                    }):AddToTheme({BackgroundColor3 = 'Accent'})
+                end
+
+                local Inner = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Row.Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BorderSizePixel = 0
+                })
+                Library:Create("UIPadding", {
+                    Name = "\0",
+                    Parent = Inner.Instance,
+                    PaddingTop = UDim.new(0, 7),
+                    PaddingBottom = UDim.new(0, 7),
+                    PaddingLeft = UDim.new(0, IsSelf and 11 or 9),
+                    PaddingRight = UDim.new(0, 9)
+                })
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = Inner.Instance,
+                    Padding = UDim.new(0, 3),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                local MetaRow = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Inner.Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 15),
+                    LayoutOrder = 1,
+                    BorderSizePixel = 0
+                })
+
+                Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 2,
+                    Parent = MetaRow.Instance,
+                    TextColor3 = IsSelf and Library.Theme["Accent"] or Library.Theme["Text"],
+                    Text = HeaderLabelText,
+                    RichText = false,
+                    Size = UDim2.new(1, -44, 1, 0),
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = IsSelf and 'Accent' or 'Text'})
+
+                Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 3,
+                    Parent = MetaRow.Instance,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = FormatTimestamp(Msg.createdAt),
+                    AnchorPoint = Vector2.new(1, 0),
+                    Position = UDim2.new(1, 0, 0, 0),
+                    Size = UDim2.new(0, 40, 1, 0),
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text'})
+
+                Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 1,
+                    Parent = Inner.Instance,
+                    TextColor3 = Library.Theme["Text"],
+                    Text = Content,
+                    RichText = false,
+                    TextWrapped = true,
+                    LayoutOrder = 2,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Text'})
+
+                table.insert(Chat.RenderedRows, Row)
+                while #Chat.RenderedRows > Chat.MaxMessages do
+                    local Oldest = table.remove(Chat.RenderedRows, 1)
+                    if Oldest and Oldest.Instance and Oldest.Instance.Parent then
+                        Oldest.Instance:Destroy()
+                    end
+                end
+
+                if NearBottom or IsSelf then
+                    ScrollToBottom()
+                end
+            end
+
+            local function CloseSocket()
+                if Chat.Socket then
+                    pcall(function()
+                        Chat.Socket:Close()
+                    end)
+                    Chat.Socket = nil
+                end
+            end
+
+            local ActiveSession = 0
+
+            local function StartHttpPolling(SessionId)
+                SetStatus("POLL", Color3.fromRGB(52, 211, 153), "No messages yet — say hello!")
+
+                Library:Thread(function()
+                    while not Chat.Disposed and SessionId == ActiveSession do
+                        local Query = string.format(
+                            "/messages?since=%d&limit=50&clientId=%s",
+                            Chat.LastMessageId,
+                            HttpService:UrlEncode(ClientId)
+                        )
+                        local Ok, Status, Data = ApiRequest("GET", Query, nil)
+
+                        if Chat.Disposed or SessionId ~= ActiveSession then
+                            return
+                        end
+
+                        if Ok and type(Data) == "table" then
+                            Chat.Connected = true
+                            SetStatus("POLL", Color3.fromRGB(52, 211, 153), "No messages yet — say hello!")
+                            if Data.online ~= nil then
+                                Chat:SetOnlineCount(Data.online)
+                            end
+                            if type(Data.messages) == "table" then
+                                for _, Msg in ipairs(Data.messages) do
+                                    RenderMessage(Msg)
+                                end
+                            end
+                        elseif Status == 401 then
+                            Chat.Connected = false
+                            SetStatus("AUTH ERR", Color3.fromRGB(239, 68, 68), "Invalid Global Chat API key (401 Unauthorized).")
+                            return
+                        else
+                            Chat.Connected = false
+                            SetStatus("RETRY", Color3.fromRGB(245, 158, 11), "Unable to reach Global Chat API — retrying...")
+                        end
+
+                        task.wait(math.max(1.2, tonumber(Chat.PollInterval) or 2.5))
+                    end
+                end)
+            end
+
+            function Chat:Disconnect()
+                ActiveSession += 1
+                Chat.Connected = false
+                CloseSocket()
+
+                local BaseUrl = NormalizeBaseUrl(Chat.Url)
+                if BaseUrl ~= "" and Chat.ApiKey ~= "" then
+                    task.spawn(function()
+                        ApiRequest("POST", "/leave", { clientId = ClientId })
+                    end)
+                end
+
+                SetStatus("OFFLINE", Library.Theme["Inactive Text"])
+            end
+
+            function Chat:Connect()
+                if Chat.Disposed then return end
+
+                ActiveSession += 1
+                local SessionId = ActiveSession
+                Chat.Connected = false
+                CloseSocket()
+
+                local BaseUrl = NormalizeBaseUrl(Chat.Url)
+                if BaseUrl == "" or tostring(Chat.ApiKey or "") == "" then
+                    SetStatus("SETUP", Color3.fromRGB(245, 158, 11), "Set GlobalChatConfig.Url & ApiKey to connect.")
+                    return
+                end
+
+                SetStatus("SYNCING", Color3.fromRGB(245, 158, 11), "Connecting to Global Chat...")
+
+                Library:Thread(function()
+                    local WsConnect = GetWebSocketConnect()
+                    if WsConnect then
+                        local UName, DName = GetIdentity()
+                        local WsUrl = string.format(
+                            "%s/ws?key=%s&clientId=%s&userId=%d&username=%s&displayName=%s",
+                            ToWebSocketUrl(BaseUrl),
+                            HttpService:UrlEncode(tostring(Chat.ApiKey)),
+                            HttpService:UrlEncode(ClientId),
+                            LocalUserId,
+                            HttpService:UrlEncode(UName),
+                            HttpService:UrlEncode(DName)
+                        )
+
+                        local Ok, Sock = pcall(WsConnect, WsUrl)
+                        if Chat.Disposed or SessionId ~= ActiveSession then
+                            if Ok and Sock then pcall(function() Sock:Close() end) end
+                            return
+                        end
+
+                        if Ok and Sock then
+                            Chat.Socket = Sock
+                            Chat.Connected = true
+                            SetStatus("LIVE", Color3.fromRGB(52, 211, 153), "No messages yet — say hello!")
+
+                            if Sock.OnMessage then
+                                Sock.OnMessage:Connect(function(Raw)
+                                    if Chat.Disposed or SessionId ~= ActiveSession then return end
+                                    if Raw == "pong" then return end
+
+                                    local DecOk, Payload = pcall(function()
+                                        return HttpService:JSONDecode(Raw)
+                                    end)
+                                    if not DecOk or type(Payload) ~= "table" then return end
+
+                                    if Payload.online ~= nil then
+                                        Chat:SetOnlineCount(Payload.online)
+                                    end
+
+                                    if Payload.type == "init" and type(Payload.messages) == "table" then
+                                        for _, Msg in ipairs(Payload.messages) do
+                                            RenderMessage(Msg)
+                                        end
+                                    elseif Payload.type == "message" and type(Payload.message) == "table" then
+                                        RenderMessage(Payload.message)
+                                    elseif Payload.type == "error" and Payload.error then
+                                        Library:Notification({
+                                            Name = "Global Chat",
+                                            Description = tostring(Payload.error),
+                                            Duration = 3,
+                                            Color = Color3.fromRGB(239, 68, 68)
+                                        })
+                                    end
+                                end)
+                            end
+
+                            if Sock.OnClose then
+                                Sock.OnClose:Connect(function()
+                                    if Chat.Disposed or SessionId ~= ActiveSession then return end
+                                    Chat.Socket = nil
+                                    Chat.Connected = false
+                                    SetStatus("RETRY", Color3.fromRGB(245, 158, 11), "Connection closed — switching to HTTP polling...")
+                                    task.delay(1.5, function()
+                                        if not Chat.Disposed and SessionId == ActiveSession then
+                                            StartHttpPolling(SessionId)
+                                        end
+                                    end)
+                                end)
+                            end
+
+                            -- Keep-alive heartbeat thread
+                            Library:Thread(function()
+                                while not Chat.Disposed and SessionId == ActiveSession and Chat.Socket == Sock do
+                                    task.wait(25)
+                                    if Chat.Disposed or SessionId ~= ActiveSession or Chat.Socket ~= Sock then break end
+                                    local PingOk = pcall(function()
+                                        Sock:Send("ping")
+                                    end)
+                                    if not PingOk then break end
+                                end
+                            end)
+
+                            return
+                        end
+                    end
+
+                    -- Fallback to HTTP polling when WebSocket is unavailable or fails
+                    StartHttpPolling(SessionId)
+                end)
+            end
+
+            function Chat:Send(RawText)
+                local Clean = string.gsub(tostring(RawText or ""), "^%s+", "")
+                Clean = string.gsub(Clean, "%s+$", "")
+                if Clean == "" then return end
+
+                local BaseUrl = NormalizeBaseUrl(Chat.Url)
+                if BaseUrl == "" or tostring(Chat.ApiKey or "") == "" then
+                    Library:Notification({
+                        Name = "Global Chat",
+                        Description = "Configure GlobalChatConfig.Url and ApiKey first.",
+                        Duration = 3,
+                        Color = Color3.fromRGB(245, 158, 11)
+                    })
+                    return
+                end
+
+                local Now = os.clock()
+                if Now - Chat.LastSendTime < 1.2 then
+                    Library:Notification({
+                        Name = "Global Chat",
+                        Description = "Slow down — wait a moment before sending again.",
+                        Duration = 2,
+                        Color = Color3.fromRGB(245, 158, 11)
+                    })
+                    return
+                end
+                Chat.LastSendTime = Now
+
+                Items["Input"].Instance.Text = ""
+                local UName, DName = GetIdentity()
+
+                if Chat.Socket then
+                    local SentOk = pcall(function()
+                        Chat.Socket:Send(HttpService:JSONEncode({
+                            type = "send",
+                            content = string.sub(Clean, 1, 240),
+                            username = UName,
+                            displayName = DName,
+                        }))
+                    end)
+                    if SentOk then
+                        return
+                    end
+                    CloseSocket()
+                end
+
+                task.spawn(function()
+                    local Ok, Status, Data = ApiRequest("POST", "/messages", {
+                        clientId = ClientId,
+                        userId = LocalUserId,
+                        username = UName,
+                        displayName = DName,
+                        content = string.sub(Clean, 1, 240),
+                    })
+
+                    if Ok and type(Data) == "table" then
+                        if Data.online ~= nil then
+                            Chat:SetOnlineCount(Data.online)
+                        end
+                        if type(Data.message) == "table" then
+                            RenderMessage(Data.message)
+                        end
+                    else
+                        local ErrMsg = (type(Data) == "table" and Data.error) or ("Failed to send (HTTP " .. tostring(Status) .. ")")
+                        Library:Notification({
+                            Name = "Global Chat",
+                            Description = tostring(ErrMsg),
+                            Duration = 3,
+                            Color = Color3.fromRGB(239, 68, 68)
+                        })
+                    end
+                end)
+            end
+
+            function Chat:Configure(NewUrl, NewApiKey)
+                Chat.Url = tostring(NewUrl or "")
+                Chat.ApiKey = tostring(NewApiKey or "")
+                Chat:Connect()
+            end
+
+            Items["SendButton"]:Connect("MouseButton1Down", function()
+                Chat:Send(Items["Input"].Instance.Text)
+            end)
+
+            Items["ReconnectButton"]:Connect("MouseButton1Down", function()
+                Chat:Connect()
+            end)
+
+            local PrevCleanup = Library.GlobalChatCleanup
+            Library.GlobalChatCleanup = function()
+                Chat.Disposed = true
+                Chat:Disconnect()
+                if PrevCleanup then
+                    pcall(PrevCleanup)
+                end
+            end
+
+            if Chat.AutoConnect then
+                Chat:Connect()
+            end
+
+            Self.GlobalChat = Chat
+            return setmetatable(Chat, Library)
+        end
+
         Library.Init = function(Self)
+            if Library.GlobalChatConfig and Library.GlobalChatConfig.Enabled and not Self._GlobalChatCreated then
+                Self:GlobalChat()
+            end
+
             local SettingsPage = Self:Page({Name = "Settings", Icon = "rbxassetid://71354798783833"})
 
             local ConfigName
