@@ -681,15 +681,38 @@ local Library = {
         return NewTween
     end
 
+    local function CollectVisibleFadeTargets(Root, Out)
+        Out[#Out + 1] = Root
+        local Kids = Root:GetChildren()
+        for i = 1, #Kids do
+            local Child = Kids[i]
+            if Child:IsA("GuiObject") then
+                if Child.Visible then
+                    CollectVisibleFadeTargets(Child, Out)
+                end
+            else
+                Out[#Out + 1] = Child
+            end
+        end
+    end
+
     Library.FadeDescendants = function(Self, Visibility, Callback)
+        if Library._LoadingConfig then
+            Self.Instance.Visible = Visibility
+            if Callback and type(Callback) == "function" then
+                Callback()
+            end
+            return
+        end
+
         if Visibility then 
             Self.Instance.Visible = true 
         end
 
         local NewTween 
 
-        local Children = Self.Instance:GetDescendants()
-        table.insert(Children, Self.Instance)
+        local Children = { }
+        CollectVisibleFadeTargets(Self.Instance, Children)
 
         for _, Child in Children do 
             local TransparencyProperty = Library:GetTweenProperty(Child)
