@@ -5035,6 +5035,8 @@ end
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Accent"]
                 }):AddToTheme({BackgroundColor3 = 'Accent'})
+                Items["Inline"].Instance:SetAttribute("IsToggleInline", true)
+                Items["Inline"].Instance:SetAttribute("ToggleValue", false)
                 
                 Library:Create("UICorner", {
                     Name = "\0",
@@ -5107,6 +5109,7 @@ end
 
             function Toggle:Set(Bool)
                 Toggle.Value = Bool 
+                Items["Inline"].Instance:SetAttribute("ToggleValue", Bool == true)
 
                 if Bool then 
                     Items["Text"]:ChangeItemTheme({TextColor3 = "Text"})
@@ -7224,11 +7227,12 @@ end
             local GlobalOverride = (typeof(getgenv) == "function" and type(getgenv().GlobalChatConfig) == "table" and getgenv().GlobalChatConfig) or { }
             local BaseCfg = Library.GlobalChatConfig or { }
 
+            local _Url = tostring(Params.Url or Params.url or GlobalOverride.Url or BaseCfg.Url or "")
+            local _ApiKey = tostring(Params.ApiKey or Params.apiKey or GlobalOverride.ApiKey or BaseCfg.ApiKey or "")
+
             local Chat = {
                 Name = Params.Name or Params.name or "Global Chat",
                 Icon = Params.Icon or Params.icon or "rbxassetid://138216071763228",
-                Url = Params.Url or Params.url or GlobalOverride.Url or BaseCfg.Url or "",
-                ApiKey = Params.ApiKey or Params.apiKey or GlobalOverride.ApiKey or BaseCfg.ApiKey or "",
                 PollInterval = Params.PollInterval or GlobalOverride.PollInterval or BaseCfg.PollInterval or 2.5,
                 MaxMessages = Params.MaxMessages or GlobalOverride.MaxMessages or BaseCfg.MaxMessages or 80,
                 AutoConnect = Params.AutoConnect ~= nil and Params.AutoConnect or (GlobalOverride.AutoConnect ~= nil and GlobalOverride.AutoConnect or (BaseCfg.AutoConnect ~= false)),
@@ -7297,7 +7301,7 @@ end
             end
 
             local function ApiRequest(Method, Path, BodyTable)
-                local BaseUrl = NormalizeBaseUrl(Chat.Url)
+                local BaseUrl = NormalizeBaseUrl(_Url)
                 if BaseUrl == "" then
                     return false, 0, { error = "Global Chat URL is not configured." }
                 end
@@ -7309,7 +7313,7 @@ end
 
                 local Headers = {
                     ["Accept"] = "application/json",
-                    ["X-API-Key"] = tostring(Chat.ApiKey or ""),
+                    ["X-API-Key"] = _ApiKey,
                 }
 
                 local BodyStr = nil
@@ -7346,6 +7350,7 @@ end
 
             local ChatPage = Self:Page({ Name = Chat.Name, Icon = Chat.Icon })
             Chat.Page = ChatPage
+            ChatPage.ColumnsData = { }
 
             -- Replace default 2-column layout with a full-width chat canvas
             for _, Child in ChatPage.Items["Page"].Instance:GetChildren() do
@@ -8031,8 +8036,8 @@ end
                 Chat.Connected = false
                 CloseSocket()
 
-                local BaseUrl = NormalizeBaseUrl(Chat.Url)
-                if BaseUrl ~= "" and Chat.ApiKey ~= "" then
+                local BaseUrl = NormalizeBaseUrl(_Url)
+                if BaseUrl ~= "" and _ApiKey ~= "" then
                     task.spawn(function()
                         ApiRequest("POST", "/leave", { clientId = ClientId })
                     end)
@@ -8049,8 +8054,8 @@ end
                 Chat.Connected = false
                 CloseSocket()
 
-                local BaseUrl = NormalizeBaseUrl(Chat.Url)
-                if BaseUrl == "" or tostring(Chat.ApiKey or "") == "" then
+                local BaseUrl = NormalizeBaseUrl(_Url)
+                if BaseUrl == "" or _ApiKey == "" then
                     SetStatus("SETUP", Color3.fromRGB(245, 158, 11), "Set GlobalChatConfig.Url & ApiKey to connect.")
                     return
                 end
@@ -8064,7 +8069,7 @@ end
                         local WsUrl = string.format(
                             "%s/ws?key=%s&clientId=%s&userId=%d&username=%s&displayName=%s",
                             ToWebSocketUrl(BaseUrl),
-                            HttpService:UrlEncode(tostring(Chat.ApiKey)),
+                            HttpService:UrlEncode(_ApiKey),
                             HttpService:UrlEncode(ClientId),
                             LocalUserId,
                             HttpService:UrlEncode(UName),
@@ -8153,8 +8158,8 @@ end
                 Clean = string.gsub(Clean, "%s+$", "")
                 if Clean == "" then return end
 
-                local BaseUrl = NormalizeBaseUrl(Chat.Url)
-                if BaseUrl == "" or tostring(Chat.ApiKey or "") == "" then
+                local BaseUrl = NormalizeBaseUrl(_Url)
+                if BaseUrl == "" or _ApiKey == "" then
                     Library:Notification({
                         Name = "Global Chat",
                         Description = "Configure GlobalChatConfig.Url and ApiKey first.",
@@ -8223,8 +8228,8 @@ end
             end
 
             function Chat:Configure(NewUrl, NewApiKey)
-                Chat.Url = tostring(NewUrl or "")
-                Chat.ApiKey = tostring(NewApiKey or "")
+                _Url = tostring(NewUrl or "")
+                _ApiKey = tostring(NewApiKey or "")
                 Chat:Connect()
             end
 
@@ -8254,7 +8259,9 @@ end
         end
 
         Library.Init = function(Self)
-            if Library.GlobalChatConfig and Library.GlobalChatConfig.Enabled and not Self._GlobalChatCreated then
+            local GlobalOverride = (typeof(getgenv) == "function" and type(getgenv().GlobalChatConfig) == "table" and getgenv().GlobalChatConfig) or { }
+            local HasChatUrl = (type(GlobalOverride.Url) == "string" and GlobalOverride.Url ~= "") or (Library.GlobalChatConfig and type(Library.GlobalChatConfig.Url) == "string" and Library.GlobalChatConfig.Url ~= "")
+            if Library.GlobalChatConfig and Library.GlobalChatConfig.Enabled and HasChatUrl and not Self._GlobalChatCreated then
                 Self:GlobalChat()
             end
 
