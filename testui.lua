@@ -1349,6 +1349,10 @@ local Library = {
     end
 
     Library.AddShadow = function(Self, ParentInstance, CornerRadius, ZIndex)
+        if not ParentInstance or ParentInstance.AutomaticSize ~= Enum.AutomaticSize.None then
+            return nil, nil
+        end
+
         CornerRadius = CornerRadius or 10
         ZIndex = ZIndex or 0
 
@@ -2780,8 +2784,6 @@ local Library = {
                     AutomaticSize = Enum.AutomaticSize.Y,
                     BackgroundColor3 = Library.Theme["Inline"]
                 }):AddToTheme({BackgroundColor3 = 'Inline'})
-
-                Library:AddShadow(Items["KeybindWindow"].Instance, 8, Library.ZIndexOrder.KeybindWindow - 1)
                 
                 Library:Create("UIPadding", {
                     Name = "\0",
@@ -3138,8 +3140,6 @@ Library.Watermark = function(Self, Params)
                 }):AddToTheme({BackgroundColor3 = 'Inline'})
                 
                 Items["Watermark"]:MakeDraggable()
-                Library:AddShadow(Items["Watermark"].Instance, 10, 0)
-                Library:AddAccentShimmer(Items["Watermark"].Instance, 3)
                 
                 Library:Create("UICorner", {
                     Name = "\0",
@@ -3153,17 +3153,26 @@ Library.Watermark = function(Self, Params)
                     Color = Library.Theme["Outline"],
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = 'Outline'})
+
+                Items["Row"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Watermark"].Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 0, 1, 0),
+                    BorderSizePixel = 0,
+                    AutomaticSize = Enum.AutomaticSize.X
+                })
                 
                 Library:Create("UIPadding", {
                     Name = "\0",
-                    Parent = Items["Watermark"].Instance,
+                    Parent = Items["Row"].Instance,
                     PaddingRight = UDim.new(0, 14),
                     PaddingLeft = UDim.new(0, 10)
                 })
                 
                 Library:Create("UIListLayout", {
                     Name = "\0",
-                    Parent = Items["Watermark"].Instance,
+                    Parent = Items["Row"].Instance,
                     VerticalAlignment = Enum.VerticalAlignment.Center,
                     FillDirection = Enum.FillDirection.Horizontal,
                     Padding = UDim.new(0, 10),
@@ -3172,7 +3181,7 @@ Library.Watermark = function(Self, Params)
                 
                 Items["Main"] = Library:Create("Frame", {
                     Name = "\0",
-                    Parent = Items["Watermark"].Instance,
+                    Parent = Items["Row"].Instance,
                     BackgroundTransparency = 1,
                     Size = UDim2.new(0, 0, 1, 0),
                     BorderSizePixel = 0,
@@ -3229,7 +3238,7 @@ Library.Watermark = function(Self, Params)
                 
                 Library:Create("Frame", {
                     Name = "\0",
-                    Parent = Items["Watermark"].Instance,
+                    Parent = Items["Row"].Instance,
                     Size = UDim2.new(0, 1, 0, 18),
                     LayoutOrder = 2,
                     BorderSizePixel = 0,
@@ -3238,7 +3247,7 @@ Library.Watermark = function(Self, Params)
                 
                 Items["NewHolder"] = Library:Create("Frame", {
                     Name = "\0",
-                    Parent = Items["Watermark"].Instance,
+                    Parent = Items["Row"].Instance,
                     BackgroundTransparency = 1,
                     Size = UDim2.new(0, 0, 1, 0),
                     LayoutOrder = 3,
@@ -3385,9 +3394,6 @@ Library.Watermark = function(Self, Params)
                     AutomaticSize = Enum.AutomaticSize.Y
                 }):AddToTheme({BackgroundColor3 = 'Inline'})
 
-                Library:AddShadow(Items["KeybindList"].Instance, 9, 0)
-                Library:AddAccentShimmer(Items["KeybindList"].Instance, 3)
-
                 Library:Create("UICorner", {
                     Name = "\0",
                     Parent = Items["KeybindList"].Instance,
@@ -3408,6 +3414,8 @@ Library.Watermark = function(Self, Params)
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Tab"]
                 }):AddToTheme({BackgroundColor3 = 'Tab'})
+
+                Library:AddAccentShimmer(Items["Top"].Instance, 3)
                 
                 Library:Create("UICorner", {
                     Name = "\0",
