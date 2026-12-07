@@ -60,9 +60,9 @@ local Library = {
     },
 
     GlobalChatConfig = {
-        Enabled = true,
-        Url = "https://global-chat-worker.external-chat.workers.dev",
-        ApiKey = "39e3171f7611b211a4de86b5973f1d8303e8d0f7e4c1281fc18fe277142946a0",
+        Enabled = false,
+        Url = "",
+        ApiKey = "",
         PollInterval = 2.5,
         MaxMessages = 80,
         AutoConnect = true,
@@ -7390,11 +7390,25 @@ end
         Library.GlobalChat = function(Self, Params)
             Params = Params or { }
 
-            local GlobalOverride = (typeof(getgenv) == "function" and type(getgenv().GlobalChatConfig) == "table" and getgenv().GlobalChatConfig) or { }
+            local TextService = game:GetService("TextService")
+            local EnvTable = (typeof(getgenv) == "function" and getgenv()) or { }
+            local GlobalOverride = (type(rawget(EnvTable, "GlobalChatConfig")) == "table" and rawget(EnvTable, "GlobalChatConfig")) or { }
             local BaseCfg = Library.GlobalChatConfig or { }
 
             local _Url = tostring(Params.Url or Params.url or GlobalOverride.Url or BaseCfg.Url or "")
             local _ApiKey = tostring(Params.ApiKey or Params.apiKey or GlobalOverride.ApiKey or BaseCfg.ApiKey or "")
+
+            local RawDiscordId = tostring(
+                Params.DiscordId or Params.discordId
+                or GlobalOverride.DiscordId or GlobalOverride.discordId
+                or rawget(EnvTable, "LRM_LinkedDiscordID")
+                or (LRM_LinkedDiscordID ~= nil and LRM_LinkedDiscordID)
+                or ""
+            )
+            RawDiscordId = string.gsub(RawDiscordId, "%s+", "")
+            if not string.match(RawDiscordId, "^%d+$") or #RawDiscordId < 17 then
+                RawDiscordId = ""
+            end
 
             local Chat = {
                 Name = Params.Name or Params.name or "Global Chat",
@@ -7411,15 +7425,95 @@ end
                 LastSendTime = 0,
                 Disposed = false,
                 Socket = nil,
+                IsOwner = Params.IsOwner == true,
+                DiscordId = RawDiscordId,
+                SelfProfile = nil,
                 SeenIds = { },
                 RenderedRows = { },
+                LastRenderedMeta = nil,
                 Items = { },
             }
 
             Self._GlobalChatCreated = true
 
+            local DEFAULT_AVATAR = "rbxassetid://128193498106197"
             local LocalUserId = (LocalPlayer and LocalPlayer.UserId) or 0
-            local ClientId = (LocalUserId > 0 and ("rbx-" .. tostring(LocalUserId))) or ("rbx-anon-" .. tostring(math.random(100000, 999999)))
+            local ClientId = (RawDiscordId ~= "" and ("dc-" .. RawDiscordId))
+                or (LocalUserId > 0 and ("rbx-" .. tostring(LocalUserId)))
+                or ("rbx-anon-" .. tostring(math.random(100000, 999999)))
+
+            local EmojiMap = {
+                [":joy:"] = "😂",
+                [":rofl:"] = "🤣",
+                [":skull:"] = "💀",
+                [":fire:"] = "🔥",
+                [":sob:"] = "😭",
+                [":cry:"] = "😢",
+                [":heart:"] = "❤️",
+                [":broken_heart:"] = "💔",
+                [":100:"] = "💯",
+                [":eyes:"] = "👀",
+                [":thumbsup:"] = "👍",
+                [":+1:"] = "👍",
+                [":thumbsdown:"] = "👎",
+                [":-1:"] = "👎",
+                [":crown:"] = "👑",
+                [":money:"] = "💸",
+                [":goat:"] = "🐐",
+                [":clown:"] = "🤡",
+                [":sunglasses:"] = "😎",
+                [":pray:"] = "🙏",
+                [":check:"] = "✅",
+                [":x:"] = "❌",
+                [":wink:"] = "😉",
+                [":smirk:"] = "😏",
+                [":angry:"] = "😡",
+                [":wave:"] = "👋",
+                [":star:"] = "⭐",
+                [":zap:"] = "⚡",
+                [":warning:"] = "⚠️",
+                [":sparkles:"] = "✨",
+                [":rocket:"] = "🚀",
+                [":cap:"] = "🧢",
+                [":cold:"] = "🥶",
+                [":hot:"] = "🥵",
+                [":thinking:"] = "🤔",
+                [":salute:"] = "🫡",
+                [":moyai:"] = "🗿",
+                [":shush:"] = "🤫",
+                [":smiling_imp:"] = "😈",
+                [":devil:"] = "😈",
+                [":angel:"] = "😇",
+                [":clap:"] = "👏",
+                [":ok:"] = "👌",
+                [":peace:"] = "✌️",
+                [":muscle:"] = "💪",
+                [":laughing:"] = "😆",
+                [":sweat_smile:"] = "😅",
+                [":pleading:"] = "🥺",
+                [":wink2:"] = "😜",
+                [":gg:"] = "🏆",
+            }
+
+            local function ReplaceEmojis(Str)
+                if type(Str) ~= "string" or not string.find(Str, ":", 1, true) then
+                    return Str
+                end
+                return (string.gsub(Str, ":[%w_%+%-]+:", function(Token)
+                    return EmojiMap[string.lower(Token)] or Token
+                end))
+            end
+
+            local function ParseHexColor(Hex, Fallback)
+                if type(Hex) ~= "string" or #Hex < 6 then return Fallback end
+                local Clean = string.gsub(Hex, "^#", "")
+                if #Clean ~= 6 then return Fallback end
+                local R = tonumber(string.sub(Clean, 1, 2), 16)
+                local G = tonumber(string.sub(Clean, 3, 4), 16)
+                local B = tonumber(string.sub(Clean, 5, 6), 16)
+                if not R or not G or not B then return Fallback end
+                return Color3.fromRGB(R, G, B)
+            end
 
             local function GetIdentity()
                 if typeof(getgenv) == "function" and getgenv().StreamerModeEnabled then
@@ -7458,12 +7552,141 @@ end
             local function GetWebSocketConnect()
                 if WebSocket and typeof(WebSocket.connect) == "function" then
                     return WebSocket.connect
+                elseif websocket and typeof(websocket.connect) == "function" then
+                    return websocket.connect
                 elseif syn and syn.websocket and typeof(syn.websocket.connect) == "function" then
                     return syn.websocket.connect
                 elseif fluxus and fluxus.websocket and typeof(fluxus.websocket.connect) == "function" then
                     return fluxus.websocket.connect
                 end
                 return nil
+            end
+
+            local function GetCustomAssetFn()
+                return (typeof(getcustomasset) == "function" and getcustomasset)
+                    or (typeof(getsynasset) == "function" and getsynasset)
+                    or nil
+            end
+
+            local AvatarAssetCache = { }
+            local AvatarWaiters = { }
+            local AvatarDirReady = false
+            local AvatarDir = Library.Directory .. Library.Folders.Assets .. "/ChatAvatars"
+
+            local function EnsureAvatarDir()
+                if AvatarDirReady then return true end
+                if typeof(isfolder) ~= "function" or typeof(makefolder) ~= "function" then
+                    return false
+                end
+                pcall(function()
+                    if not isfolder(Library.Directory) then makefolder(Library.Directory) end
+                    local AssetsPath = Library.Directory .. Library.Folders.Assets
+                    if not isfolder(AssetsPath) then makefolder(AssetsPath) end
+                    if not isfolder(AvatarDir) then makefolder(AvatarDir) end
+                    AvatarDirReady = true
+                end)
+                return AvatarDirReady
+            end
+
+            local function FallbackAvatarFor(UserId)
+                local Uid = tonumber(UserId) or 0
+                if Uid > 0 then
+                    return string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", Uid)
+                end
+                return DEFAULT_AVATAR
+            end
+
+            local function UrlToSafeFilename(Url)
+                local Clean = string.gsub(Url, "^https?://", "")
+                Clean = string.gsub(Clean, "%?.*$", "")
+                Clean = string.gsub(Clean, "[^%w_%-]", "_")
+                if #Clean > 72 then
+                    Clean = string.sub(Clean, #Clean - 71)
+                end
+                return Clean .. ".png"
+            end
+
+            local function ApplyAvatarAsync(ImageLabelInst, AvatarUrl, UserId)
+                if not ImageLabelInst then return end
+                local Fallback = FallbackAvatarFor(UserId)
+                ImageLabelInst.Image = Fallback
+
+                if type(AvatarUrl) ~= "string" or not string.match(AvatarUrl, "^https?://") then
+                    return
+                end
+
+                local Cached = AvatarAssetCache[AvatarUrl]
+                if Cached then
+                    if Cached ~= "FAIL" and ImageLabelInst.Parent then
+                        ImageLabelInst.Image = Cached
+                    end
+                    return
+                end
+
+                if AvatarWaiters[AvatarUrl] then
+                    table.insert(AvatarWaiters[AvatarUrl], ImageLabelInst)
+                    return
+                end
+
+                AvatarWaiters[AvatarUrl] = { ImageLabelInst }
+
+                task.spawn(function()
+                    local ResolvedAsset = nil
+                    local CustomAsset = GetCustomAssetFn()
+
+                    if CustomAsset and typeof(writefile) == "function" and EnsureAvatarDir() then
+                        local FilePath = AvatarDir .. "/" .. UrlToSafeFilename(AvatarUrl)
+                        local HasFile = (typeof(isfile) == "function" and pcall(isfile, FilePath) and isfile(FilePath))
+
+                        if not HasFile then
+                            local Bytes = nil
+                            local ReqFn = GetRequestFn()
+                            if ReqFn then
+                                local Ok, Res = pcall(ReqFn, {
+                                    Url = AvatarUrl,
+                                    Method = "GET",
+                                    Headers = { ["Accept"] = "image/png,image/*;q=0.8" },
+                                })
+                                if Ok and type(Res) == "table" and tonumber(Res.StatusCode) == 200 and type(Res.Body) == "string" and #Res.Body > 64 then
+                                    Bytes = Res.Body
+                                end
+                            else
+                                local Ok, Body = pcall(function()
+                                    return game:HttpGet(AvatarUrl)
+                                end)
+                                if Ok and type(Body) == "string" and #Body > 64 then
+                                    Bytes = Body
+                                end
+                            end
+
+                            if Bytes then
+                                local WroteOk = pcall(writefile, FilePath, Bytes)
+                                if WroteOk then
+                                    HasFile = true
+                                end
+                            end
+                        end
+
+                        if HasFile then
+                            local AssetOk, AssetId = pcall(CustomAsset, FilePath)
+                            if AssetOk and type(AssetId) == "string" and #AssetId > 0 then
+                                ResolvedAsset = AssetId
+                            end
+                        end
+                    end
+
+                    AvatarAssetCache[AvatarUrl] = ResolvedAsset or "FAIL"
+                    local Targets = AvatarWaiters[AvatarUrl]
+                    AvatarWaiters[AvatarUrl] = nil
+
+                    if ResolvedAsset and Targets then
+                        for _, Img in ipairs(Targets) do
+                            if Img and Img.Parent then
+                                Img.Image = ResolvedAsset
+                            end
+                        end
+                    end
+                end)
             end
 
             local function ApiRequest(Method, Path, BodyTable)
@@ -7518,7 +7741,6 @@ end
             Chat.Page = ChatPage
             ChatPage.ColumnsData = { }
 
-            -- Replace default 2-column layout with a full-width chat canvas
             for _, Child in ChatPage.Items["Page"].Instance:GetChildren() do
                 Child:Destroy()
             end
@@ -7527,8 +7749,9 @@ end
                 Items["Card"] = Library:Create("Frame", {
                     Name = "\0",
                     Parent = ChatPage.Items["Page"].Instance,
-                    Position = UDim2.new(0, 12, 0, 12),
-                    Size = UDim2.new(1, -24, 1, -24),
+                    Position = UDim2.new(0, 10, 0, 10),
+                    Size = UDim2.new(1, -20, 1, -20),
+                    ClipsDescendants = true,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Inline"]
                 }):AddToTheme({BackgroundColor3 = 'Inline'})
@@ -7536,7 +7759,7 @@ end
                 Library:Create("UICorner", {
                     Name = "\0",
                     Parent = Items["Card"].Instance,
-                    CornerRadius = UDim.new(0, 8)
+                    CornerRadius = UDim.new(0, 10)
                 })
 
                 Library:Create("UIStroke", {
@@ -7550,7 +7773,7 @@ end
                 Items["Header"] = Library:Create("Frame", {
                     Name = "\0",
                     Parent = Items["Card"].Instance,
-                    Size = UDim2.new(1, 0, 0, 42),
+                    Size = UDim2.new(1, 0, 0, 44),
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Tab"]
                 }):AddToTheme({BackgroundColor3 = 'Tab'})
@@ -7558,8 +7781,8 @@ end
                 Library:Create("UICorner", {
                     Name = "\0",
                     Parent = Items["Header"].Instance,
-                    TopLeftRadius = UDim.new(0, 8),
-                    TopRightRadius = UDim.new(0, 8),
+                    TopLeftRadius = UDim.new(0, 10),
+                    TopRightRadius = UDim.new(0, 10),
                     BottomLeftRadius = UDim.new(0, 0),
                     BottomRightRadius = UDim.new(0, 0)
                 })
@@ -7578,8 +7801,8 @@ end
                     Name = "\0",
                     Parent = Items["Header"].Instance,
                     BackgroundTransparency = 1,
-                    Position = UDim2.new(0, 10, 0, 0),
-                    Size = UDim2.new(0.55, 0, 1, 0),
+                    Position = UDim2.new(0, 12, 0, 0),
+                    Size = UDim2.new(0.62, 0, 1, 0),
                     BorderSizePixel = 0
                 })
 
@@ -7619,7 +7842,7 @@ end
                 Items["ModeBadge"] = Library:Create("TextLabel", {
                     Name = "\0",
                     FontFace = Library.Font,
-                    TextSize = Library.FontSize - 3,
+                    TextSize = Library.FontSize - 4,
                     Parent = HeaderLeft.Instance,
                     TextColor3 = Library.Theme["Inactive Text"],
                     Text = "OFFLINE",
@@ -7629,7 +7852,7 @@ end
                     AutomaticSize = Enum.AutomaticSize.X,
                     BorderSizePixel = 0
                 }):AddToTheme({TextColor3 = 'Inactive Text', BackgroundColor3 = 'Background'})
-                Library:Create("UICorner", { Name = "\0", Parent = Items["ModeBadge"].Instance, CornerRadius = UDim.new(0, 4) })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["ModeBadge"].Instance, CornerRadius = UDim.new(0, 5) })
                 Library:Create("UIPadding", { Name = "\0", Parent = Items["ModeBadge"].Instance, PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) })
                 Library:Create("UIStroke", {
                     Name = "\0",
@@ -7638,12 +7861,70 @@ end
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = 'Outline'})
 
+                -- Logged-in Discord / User profile chip in header
+                Items["SelfChip"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = HeaderLeft.Instance,
+                    Size = UDim2.new(0, 0, 0, 24),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    LayoutOrder = 4,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["SelfChip"].Instance, CornerRadius = UDim.new(1, 0) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["SelfChip"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+                Library:Create("UIPadding", {
+                    Name = "\0",
+                    Parent = Items["SelfChip"].Instance,
+                    PaddingLeft = UDim.new(0, 4),
+                    PaddingRight = UDim.new(0, 9)
+                })
+                Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = Items["SelfChip"].Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    VerticalAlignment = Enum.VerticalAlignment.Center,
+                    Padding = UDim.new(0, 6),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                Items["SelfAvatar"] = Library:Create("ImageLabel", {
+                    Name = "\0",
+                    Parent = Items["SelfChip"].Instance,
+                    Size = UDim2.new(0, 18, 0, 18),
+                    LayoutOrder = 1,
+                    BackgroundColor3 = Library.Theme["Tab"],
+                    Image = FallbackAvatarFor(LocalUserId),
+                    ScaleType = Enum.ScaleType.Crop,
+                    BorderSizePixel = 0
+                }):AddToTheme({BackgroundColor3 = 'Tab'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["SelfAvatar"].Instance, CornerRadius = UDim.new(1, 0) })
+
+                local InitUName, InitDName = GetIdentity()
+                Items["SelfName"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 3,
+                    Parent = Items["SelfChip"].Instance,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = InitDName or InitUName,
+                    LayoutOrder = 2,
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    AutomaticSize = Enum.AutomaticSize.XY
+                }):AddToTheme({TextColor3 = 'Inactive Text'})
+
                 -- Right side of header: Online Pill + Reconnect Button
                 local HeaderRight = Library:Create("Frame", {
                     Name = "\0",
                     Parent = Items["Header"].Instance,
                     AnchorPoint = Vector2.new(1, 0),
-                    Position = UDim2.new(1, -10, 0, 0),
+                    Position = UDim2.new(1, -12, 0, 0),
                     Size = UDim2.new(0, 0, 1, 0),
                     AutomaticSize = Enum.AutomaticSize.X,
                     BackgroundTransparency = 1,
@@ -7729,7 +8010,7 @@ end
                     BackgroundColor3 = Library.Theme["Background"]
                 }):AddToTheme({TextColor3 = 'Inactive Text', BackgroundColor3 = 'Background'})
                 Library:Create("UICorner", { Name = "\0", Parent = Items["ReconnectButton"].Instance, CornerRadius = UDim.new(0, 6) })
-                Library:Create("UIPadding", { Name = "\0", Parent = Items["ReconnectButton"].Instance, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) })
+                Library:Create("UIPadding", { Name = "\0", Parent = Items["ReconnectButton"].Instance, PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) })
                 Items["ReconnectStroke"] = Library:Create("UIStroke", {
                     Name = "\0",
                     Parent = Items["ReconnectButton"].Instance,
@@ -7745,34 +8026,35 @@ end
                     Items["ReconnectStroke"]:Tween({Color = Library.Theme["Outline"]})
                 end)
 
-                -- Message Feed
+                -- Message Feed Canvas (clean recessed surface)
                 Items["Messages"] = Library:Create("ScrollingFrame", {
                     Name = "\0",
                     Parent = Items["Card"].Instance,
-                    Position = UDim2.new(0, 0, 0, 42),
-                    Size = UDim2.new(1, 0, 1, -92),
-                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 0, 44),
+                    Size = UDim2.new(1, 0, 1, -98),
+                    BackgroundColor3 = Library.Theme["Background"],
+                    BackgroundTransparency = 0.35,
                     BorderSizePixel = 0,
                     Active = true,
                     CanvasSize = UDim2.new(0, 0, 0, 0),
                     AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                    ScrollBarThickness = 2,
+                    ScrollBarThickness = 3,
                     ScrollBarImageColor3 = Library.Theme["Accent"]
-                }):AddToTheme({ScrollBarImageColor3 = 'Accent'})
+                }):AddToTheme({BackgroundColor3 = 'Background', ScrollBarImageColor3 = 'Accent'})
 
                 Library:Create("UIPadding", {
                     Name = "\0",
                     Parent = Items["Messages"].Instance,
-                    PaddingTop = UDim.new(0, 10),
-                    PaddingBottom = UDim.new(0, 10),
-                    PaddingLeft = UDim.new(0, 10),
-                    PaddingRight = UDim.new(0, 12)
+                    PaddingTop = UDim.new(0, 12),
+                    PaddingBottom = UDim.new(0, 12),
+                    PaddingLeft = UDim.new(0, 14),
+                    PaddingRight = UDim.new(0, 14)
                 })
 
                 Items["MessagesLayout"] = Library:Create("UIListLayout", {
                     Name = "\0",
                     Parent = Items["Messages"].Instance,
-                    Padding = UDim.new(0, 6),
+                    Padding = UDim.new(0, 3),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
@@ -7782,9 +8064,9 @@ end
                     TextSize = Library.FontSize - 1,
                     Parent = Items["Messages"].Instance,
                     TextColor3 = Library.Theme["Inactive Text"],
-                    Text = "Set GlobalChatConfig.Url and ApiKey to connect to Global Chat.",
+                    Text = "Connecting to Global Chat...",
                     TextWrapped = true,
-                    Size = UDim2.new(1, 0, 0, 48),
+                    Size = UDim2.new(1, 0, 0, 54),
                     LayoutOrder = 0,
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Center,
@@ -7798,7 +8080,7 @@ end
                     Parent = Items["Card"].Instance,
                     AnchorPoint = Vector2.new(0, 1),
                     Position = UDim2.new(0, 0, 1, 0),
-                    Size = UDim2.new(1, 0, 0, 50),
+                    Size = UDim2.new(1, 0, 0, 54),
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Tab"]
                 }):AddToTheme({BackgroundColor3 = 'Tab'})
@@ -7808,8 +8090,8 @@ end
                     Parent = Items["Composer"].Instance,
                     TopLeftRadius = UDim.new(0, 0),
                     TopRightRadius = UDim.new(0, 0),
-                    BottomLeftRadius = UDim.new(0, 8),
-                    BottomRightRadius = UDim.new(0, 8)
+                    BottomLeftRadius = UDim.new(0, 10),
+                    BottomRightRadius = UDim.new(0, 10)
                 })
 
                 Library:Create("Frame", {
@@ -7825,19 +8107,47 @@ end
                     Name = "\0",
                     Parent = Items["Composer"].Instance,
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 10, 0.5, 0),
-                    Size = UDim2.new(1, -92, 0, 32),
+                    Position = UDim2.new(0, 12, 0.5, 0),
+                    Size = UDim2.new(1, -104, 0, 34),
                     ClipsDescendants = true,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Background"]
                 }):AddToTheme({BackgroundColor3 = 'Background'})
-                Library:Create("UICorner", { Name = "\0", Parent = Items["InputBox"].Instance, CornerRadius = UDim.new(0, 6) })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["InputBox"].Instance, CornerRadius = UDim.new(0, 8) })
                 Items["InputStroke"] = Library:Create("UIStroke", {
                     Name = "\0",
                     Parent = Items["InputBox"].Instance,
                     Color = Library.Theme["Outline"],
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = 'Outline'})
+
+                Items["InputIcon"] = Library:Create("ImageLabel", {
+                    Name = "\0",
+                    Parent = Items["InputBox"].Instance,
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 10, 0.5, 0),
+                    Size = UDim2.new(0, 14, 0, 14),
+                    BackgroundTransparency = 1,
+                    Image = "rbxassetid://137221434134904",
+                    ImageColor3 = Library.Theme["Inactive Text"],
+                    BorderSizePixel = 0
+                }):AddToTheme({ImageColor3 = 'Inactive Text'})
+
+                Items["CharCount"] = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 4,
+                    Parent = Items["InputBox"].Instance,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -10, 0.5, 0),
+                    Size = UDim2.new(0, 42, 0, 16),
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    Text = "",
+                    Visible = false,
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text'})
 
                 Items["Input"] = Library:Create("TextBox", {
                     Name = "\0",
@@ -7848,8 +8158,8 @@ end
                     PlaceholderText = "Message Global Chat...",
                     TextColor3 = Library.Theme["Text"],
                     Text = "",
-                    Position = UDim2.new(0, 10, 0, 0),
-                    Size = UDim2.new(1, -20, 1, 0),
+                    Position = UDim2.new(0, 32, 0, 0),
+                    Size = UDim2.new(1, -44, 1, 0),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ClearTextOnFocus = false,
@@ -7859,11 +8169,13 @@ end
                 Items["Input"]:Connect("Focused", function()
                     Items["InputStroke"]:ChangeItemTheme({Color = "Accent"})
                     Items["InputStroke"]:Tween({Color = Library.Theme["Accent"]})
+                    Items["InputIcon"]:Tween({ImageColor3 = Library.Theme["Accent"]})
                 end)
 
                 Items["Input"]:Connect("FocusLost", function(EnterPressed)
                     Items["InputStroke"]:ChangeItemTheme({Color = "Outline"})
                     Items["InputStroke"]:Tween({Color = Library.Theme["Outline"]})
+                    Items["InputIcon"]:Tween({ImageColor3 = Library.Theme["Inactive Text"]})
                     if EnterPressed then
                         local Text = Items["Input"].Instance.Text
                         if Text and #string.gsub(Text, "%s+", "") > 0 then
@@ -7875,7 +8187,17 @@ end
                 Library:Connect(Items["Input"].Instance:GetPropertyChangedSignal("Text"), function()
                     local Current = Items["Input"].Instance.Text
                     if #Current > 240 then
-                        Items["Input"].Instance.Text = string.sub(Current, 1, 240)
+                        Current = string.sub(Current, 1, 240)
+                        Items["Input"].Instance.Text = Current
+                    end
+                    local Len = #Current
+                    if Len >= 160 then
+                        Items["CharCount"].Instance.Visible = true
+                        Items["CharCount"].Instance.Text = tostring(Len) .. "/240"
+                        Items["Input"].Instance.Size = UDim2.new(1, -86, 1, 0)
+                    else
+                        Items["CharCount"].Instance.Visible = false
+                        Items["Input"].Instance.Size = UDim2.new(1, -44, 1, 0)
                     end
                 end)
 
@@ -7885,14 +8207,14 @@ end
                     TextSize = Library.FontSize - 1,
                     Parent = Items["Composer"].Instance,
                     AnchorPoint = Vector2.new(1, 0.5),
-                    Position = UDim2.new(1, -10, 0.5, 0),
-                    Size = UDim2.new(0, 72, 0, 32),
+                    Position = UDim2.new(1, -12, 0.5, 0),
+                    Size = UDim2.new(0, 78, 0, 34),
                     Text = "",
                     AutoButtonColor = false,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Accent"]
                 }):AddToTheme({BackgroundColor3 = 'Accent'})
-                Library:Create("UICorner", { Name = "\0", Parent = Items["SendButton"].Instance, CornerRadius = UDim.new(0, 6) })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["SendButton"].Instance, CornerRadius = UDim.new(0, 8) })
                 Library:Create("UIGradient", {
                     Name = "\0",
                     Parent = Items["SendButton"].Instance,
@@ -7953,6 +8275,22 @@ end
                 Chat.Items = Items
             end
 
+            local function UpdateSelfProfileUI(Profile)
+                if type(Profile) ~= "table" then return end
+                Chat.SelfProfile = Profile
+                if Profile.isOwner == true then
+                    Chat.IsOwner = true
+                end
+                local NameText = tostring(Profile.displayName or Profile.username or "")
+                if NameText ~= "" and Items["SelfName"] and Items["SelfName"].Instance.Parent then
+                    Items["SelfName"].Instance.Text = NameText
+                    Items["SelfName"].Instance.TextColor3 = Library.Theme["Text"]
+                end
+                if Items["SelfAvatar"] and Items["SelfAvatar"].Instance.Parent then
+                    ApplyAvatarAsync(Items["SelfAvatar"].Instance, Profile.avatarUrl, LocalUserId)
+                end
+            end
+
             local function SetStatus(Mode, DotColor, EmptyHint)
                 Chat.Mode = Mode
                 if Items["ModeBadge"] and Items["ModeBadge"].Instance.Parent then
@@ -7973,13 +8311,17 @@ end
                 end
             end
 
-            local function ScrollToBottom()
+            local function ScrollToBottom(Instant)
                 task.defer(function()
                     local Scroller = Items["Messages"] and Items["Messages"].Instance
                     local Layout = Items["MessagesLayout"] and Items["MessagesLayout"].Instance
                     if not Scroller or not Layout or not Scroller.Parent then return end
-                    local TargetY = math.max(0, Layout.AbsoluteContentSize.Y + 20 - Scroller.AbsoluteSize.Y)
-                    Items["Messages"]:Tween({CanvasPosition = Vector2.new(0, TargetY)}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                    local TargetY = math.max(0, Layout.AbsoluteContentSize.Y + 24 - Scroller.AbsoluteSize.Y)
+                    if Instant then
+                        Scroller.CanvasPosition = Vector2.new(0, TargetY)
+                    else
+                        Items["Messages"]:Tween({CanvasPosition = Vector2.new(0, TargetY)}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                    end
                 end)
             end
 
@@ -7994,7 +8336,86 @@ end
                 return os.date("%H:%M", Secs)
             end
 
-            local function RenderMessage(Msg)
+            local function MeasureText(Text, TextSize, MaxWidth)
+                local Ok, Bounds = pcall(function()
+                    local ParamsObj = Instance.new("GetTextBoundsParams")
+                    ParamsObj.Text = Text
+                    ParamsObj.Font = Library.Font
+                    ParamsObj.Size = TextSize
+                    ParamsObj.Width = MaxWidth
+                    return TextService:GetTextBoundsAsync(ParamsObj)
+                end)
+                if Ok and Bounds then
+                    return math.ceil(Bounds.X), math.ceil(Bounds.Y)
+                end
+                local FallbackSize = TextService:GetTextSize(Text, TextSize, Enum.Font.GothamMedium, Vector2.new(MaxWidth, 2000))
+                return math.ceil(FallbackSize.X), math.ceil(FallbackSize.Y)
+            end
+
+            local function ClearFeed(NoticeText)
+                for _, Row in ipairs(Chat.RenderedRows) do
+                    if Row and Row.Instance and Row.Instance.Parent then
+                        Row.Instance:Destroy()
+                    end
+                end
+                table.clear(Chat.RenderedRows)
+                table.clear(Chat.SeenIds)
+                Chat.LastRenderedMeta = nil
+                Chat.LastMessageId = 0
+                if Items["EmptyState"] and Items["EmptyState"].Instance.Parent then
+                    Items["EmptyState"].Instance.Visible = true
+                    Items["EmptyState"].Instance.Text = NoticeText or "Chat cleared."
+                end
+            end
+
+            local function RenderSystemNotice(NoticeText)
+                if type(NoticeText) ~= "string" or NoticeText == "" then return end
+                local Scroller = Items["Messages"] and Items["Messages"].Instance
+                if not Scroller or not Scroller.Parent then return end
+
+                if Items["EmptyState"] and Items["EmptyState"].Instance.Parent then
+                    Items["EmptyState"].Instance.Visible = false
+                end
+
+                Chat.LastRenderedMeta = nil
+
+                local Row = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Scroller,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 26),
+                    LayoutOrder = (Chat.LastMessageId > 0 and Chat.LastMessageId + 1) or (#Chat.RenderedRows + 1),
+                    BorderSizePixel = 0
+                })
+
+                local Pill = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 3,
+                    Parent = Row.Instance,
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    Position = UDim2.new(0.5, 0, 0.5, 0),
+                    Size = UDim2.new(0, 0, 0, 20),
+                    AutomaticSize = Enum.AutomaticSize.X,
+                    Text = NoticeText,
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    BackgroundColor3 = Library.Theme["Tab"],
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text', BackgroundColor3 = 'Tab'})
+                Library:Create("UICorner", { Name = "\0", Parent = Pill.Instance, CornerRadius = UDim.new(1, 0) })
+                Library:Create("UIPadding", { Name = "\0", Parent = Pill.Instance, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Pill.Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                table.insert(Chat.RenderedRows, Row)
+                ScrollToBottom(false)
+            end
+
+            local function RenderMessage(Msg, AnimateIn)
                 if type(Msg) ~= "table" then return end
                 local MsgId = tonumber(Msg.id)
                 if MsgId then
@@ -8007,8 +8428,9 @@ end
                     end
                 end
 
-                local Content = tostring(Msg.content or "")
-                if Content == "" then return end
+                local RawContent = tostring(Msg.content or "")
+                if RawContent == "" then return end
+                local Content = ReplaceEmojis(RawContent)
 
                 if Items["EmptyState"] and Items["EmptyState"].Instance.Parent then
                     Items["EmptyState"].Instance.Visible = false
@@ -8016,121 +8438,415 @@ end
 
                 local Scroller = Items["Messages"].Instance
                 local Layout = Items["MessagesLayout"].Instance
-                local NearBottom = (Layout.AbsoluteContentSize.Y - (Scroller.CanvasPosition.Y + Scroller.AbsoluteSize.Y)) < 90
+                local NearBottom = (Layout.AbsoluteContentSize.Y - (Scroller.CanvasPosition.Y + Scroller.AbsoluteSize.Y)) < 110
 
-                local IsSelf = (tostring(Msg.clientId or "") == ClientId) or (LocalUserId > 0 and tonumber(Msg.userId) == LocalUserId)
+                local MsgDiscordId = tostring(Msg.discordId or "")
+                local MsgClientId = tostring(Msg.clientId or "")
+                local MsgUserId = tonumber(Msg.userId) or 0
+                local MsgRole = tostring(Msg.role or "")
+                local MsgRoleColor = ParseHexColor(Msg.roleColor, Library.Theme["Accent"])
+                local IsAnnouncement = Msg.isAnnouncement == true
+                local CreatedAtMs = tonumber(Msg.createdAt) or (os.time() * 1000)
+
+                local IsSelf = (MsgClientId ~= "" and MsgClientId == ClientId)
+                    or (Chat.DiscordId ~= "" and MsgDiscordId ~= "" and MsgDiscordId == Chat.DiscordId)
+                    or (LocalUserId > 0 and MsgUserId == LocalUserId)
+
                 local SenderDisplay = tostring(Msg.displayName or Msg.username or "Player")
                 local SenderUser = tostring(Msg.username or SenderDisplay)
-                local HeaderLabelText = (SenderDisplay ~= SenderUser) and (SenderDisplay .. "  @" .. SenderUser) or SenderDisplay
+                local SenderKey = (MsgDiscordId ~= "" and ("dc:" .. MsgDiscordId))
+                    or (MsgClientId ~= "" and MsgClientId)
+                    or (MsgUserId > 0 and ("rbx:" .. tostring(MsgUserId)))
+                    or SenderUser
+
+                local ViewportWidth = Scroller.AbsoluteSize.X
+                if ViewportWidth < 180 then ViewportWidth = 540 end
+
+                -- Highlighted Announcement Banner Card
+                if IsAnnouncement then
+                    Chat.LastRenderedMeta = nil
+
+                    local Row = Library:Create("Frame", {
+                        Name = "\0",
+                        Parent = Scroller,
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y,
+                        LayoutOrder = MsgId or (#Chat.RenderedRows + 1),
+                        BorderSizePixel = 0
+                    })
+                    Library:Create("UIPadding", {
+                        Name = "\0",
+                        Parent = Row.Instance,
+                        PaddingTop = UDim.new(0, 6),
+                        PaddingBottom = UDim.new(0, 6)
+                    })
+
+                    local Banner = Library:Create("Frame", {
+                        Name = "\0",
+                        Parent = Row.Instance,
+                        Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y,
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Library:LerpColor(Library.Theme["Tab"], Library.Theme["Accent"], 0.16)
+                    }):AddToTheme({BackgroundColor3 = function()
+                        return Library:LerpColor(Library.Theme["Tab"], Library.Theme["Accent"], 0.16)
+                    end})
+                    Library:Create("UICorner", { Name = "\0", Parent = Banner.Instance, CornerRadius = UDim.new(0, 10) })
+                    Library:Create("UIStroke", {
+                        Name = "\0",
+                        Parent = Banner.Instance,
+                        Color = Library.Theme["Accent"],
+                        Thickness = 1.2,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = 'Accent'})
+                    Library:Create("UIPadding", {
+                        Name = "\0",
+                        Parent = Banner.Instance,
+                        PaddingTop = UDim.new(0, 10),
+                        PaddingBottom = UDim.new(0, 10),
+                        PaddingLeft = UDim.new(0, 12),
+                        PaddingRight = UDim.new(0, 12)
+                    })
+                    Library:Create("UIListLayout", {
+                        Name = "\0",
+                        Parent = Banner.Instance,
+                        Padding = UDim.new(0, 6),
+                        SortOrder = Enum.SortOrder.LayoutOrder
+                    })
+
+                    local TopRow = Library:Create("Frame", {
+                        Name = "\0",
+                        Parent = Banner.Instance,
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 0, 22),
+                        LayoutOrder = 1,
+                        BorderSizePixel = 0
+                    })
+                    Library:Create("UIListLayout", {
+                        Name = "\0",
+                        Parent = TopRow.Instance,
+                        FillDirection = Enum.FillDirection.Horizontal,
+                        VerticalAlignment = Enum.VerticalAlignment.Center,
+                        Padding = UDim.new(0, 7),
+                        SortOrder = Enum.SortOrder.LayoutOrder
+                    })
+
+                    local Av = Library:Create("ImageLabel", {
+                        Name = "\0",
+                        Parent = TopRow.Instance,
+                        Size = UDim2.new(0, 22, 0, 22),
+                        LayoutOrder = 1,
+                        BackgroundColor3 = Library.Theme["Background"],
+                        ScaleType = Enum.ScaleType.Crop,
+                        BorderSizePixel = 0
+                    }):AddToTheme({BackgroundColor3 = 'Background'})
+                    Library:Create("UICorner", { Name = "\0", Parent = Av.Instance, CornerRadius = UDim.new(1, 0) })
+                    Library:Create("UIStroke", {
+                        Name = "\0",
+                        Parent = Av.Instance,
+                        Color = Library.Theme["Accent"],
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    }):AddToTheme({Color = 'Accent'})
+                    ApplyAvatarAsync(Av.Instance, Msg.avatarUrl, MsgUserId)
+
+                    local Tag = Library:Create("TextLabel", {
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        TextSize = Library.FontSize - 4,
+                        Parent = TopRow.Instance,
+                        Text = "ANNOUNCEMENT",
+                        TextColor3 = Library:GetContrastColor(Library.Theme["Accent"]),
+                        BackgroundColor3 = Library.Theme["Accent"],
+                        Size = UDim2.new(0, 0, 0, 16),
+                        AutomaticSize = Enum.AutomaticSize.X,
+                        LayoutOrder = 2,
+                        BorderSizePixel = 0
+                    }):AddToTheme({
+                        BackgroundColor3 = 'Accent',
+                        TextColor3 = function() return Library:GetContrastColor(Library.Theme["Accent"]) end
+                    })
+                    Library:Create("UICorner", { Name = "\0", Parent = Tag.Instance, CornerRadius = UDim.new(0, 4) })
+                    Library:Create("UIPadding", { Name = "\0", Parent = Tag.Instance, PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) })
+
+                    Library:Create("TextLabel", {
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        TextSize = Library.FontSize - 2,
+                        Parent = TopRow.Instance,
+                        Text = SenderDisplay .. " · " .. FormatTimestamp(CreatedAtMs),
+                        TextColor3 = Library.Theme["Text"],
+                        BackgroundTransparency = 1,
+                        LayoutOrder = 3,
+                        AutomaticSize = Enum.AutomaticSize.XY,
+                        BorderSizePixel = 0
+                    }):AddToTheme({TextColor3 = 'Text'})
+
+                    Library:Create("TextLabel", {
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        TextSize = Library.FontSize,
+                        Parent = Banner.Instance,
+                        Text = Content,
+                        TextColor3 = Library.Theme["Text"],
+                        TextWrapped = true,
+                        Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y,
+                        LayoutOrder = 2,
+                        BackgroundTransparency = 1,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        BorderSizePixel = 0
+                    }):AddToTheme({TextColor3 = 'Text'})
+
+                    table.insert(Chat.RenderedRows, Row)
+                    while #Chat.RenderedRows > Chat.MaxMessages do
+                        local Oldest = table.remove(Chat.RenderedRows, 1)
+                        if Oldest and Oldest.Instance and Oldest.Instance.Parent then
+                            Oldest.Instance:Destroy()
+                        end
+                    end
+                    if NearBottom or IsSelf then ScrollToBottom(not AnimateIn) end
+                    return
+                end
+
+                -- Determine whether to group with previous message from same sender
+                local Prev = Chat.LastRenderedMeta
+                local IsGrouped = (Prev ~= nil)
+                    and (Prev.key == SenderKey)
+                    and (math.abs(CreatedAtMs - Prev.at) <= 120000)
+
+                Chat.LastRenderedMeta = { key = SenderKey, at = CreatedAtMs }
 
                 local Row = Library:Create("Frame", {
                     Name = "\0",
                     Parent = Scroller,
-                    Size = UDim2.new(1, 0, 0, 0),
-                    AutomaticSize = Enum.AutomaticSize.Y,
-                    LayoutOrder = MsgId or (#Chat.RenderedRows + 1),
-                    ClipsDescendants = true,
-                    BorderSizePixel = 0,
-                    BackgroundColor3 = Library.Theme["Background"]
-                }):AddToTheme({BackgroundColor3 = 'Background'})
-
-                Library:Create("UICorner", { Name = "\0", Parent = Row.Instance, CornerRadius = UDim.new(0, 6) })
-                Library:Create("UIStroke", {
-                    Name = "\0",
-                    Parent = Row.Instance,
-                    Color = Library.Theme["Outline"],
-                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-                }):AddToTheme({Color = 'Outline'})
-
-                if IsSelf then
-                    Library:Create("Frame", {
-                        Name = "\0",
-                        Parent = Row.Instance,
-                        Size = UDim2.new(0, 2, 1, 0),
-                        Position = UDim2.new(0, 0, 0, 0),
-                        BorderSizePixel = 0,
-                        BackgroundColor3 = Library.Theme["Accent"]
-                    }):AddToTheme({BackgroundColor3 = 'Accent'})
-                end
-
-                local Inner = Library:Create("Frame", {
-                    Name = "\0",
-                    Parent = Row.Instance,
                     BackgroundTransparency = 1,
                     Size = UDim2.new(1, 0, 0, 0),
                     AutomaticSize = Enum.AutomaticSize.Y,
+                    LayoutOrder = MsgId or (#Chat.RenderedRows + 1),
                     BorderSizePixel = 0
                 })
+
                 Library:Create("UIPadding", {
                     Name = "\0",
-                    Parent = Inner.Instance,
-                    PaddingTop = UDim.new(0, 7),
-                    PaddingBottom = UDim.new(0, 7),
-                    PaddingLeft = UDim.new(0, IsSelf and 11 or 9),
-                    PaddingRight = UDim.new(0, 9)
+                    Parent = Row.Instance,
+                    PaddingTop = UDim.new(0, IsGrouped and 0 or 7),
+                    PaddingBottom = UDim.new(0, 0)
+                })
+
+                local HLayout = Library:Create("UIListLayout", {
+                    Name = "\0",
+                    Parent = Row.Instance,
+                    FillDirection = Enum.FillDirection.Horizontal,
+                    HorizontalAlignment = IsSelf and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left,
+                    VerticalAlignment = Enum.VerticalAlignment.Top,
+                    Padding = UDim.new(0, 9),
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                -- Circular Discord Avatar (or invisible spacer on grouped follow-ups)
+                local AvatarSlot = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Row.Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 32, 0, IsGrouped and 4 or 34),
+                    LayoutOrder = IsSelf and 2 or 1,
+                    BorderSizePixel = 0
+                })
+
+                if not IsGrouped then
+                    local AvatarImg = Library:Create("ImageLabel", {
+                        Name = "\0",
+                        Parent = AvatarSlot.Instance,
+                        Position = UDim2.new(0, 0, 0, 2),
+                        Size = UDim2.new(0, 32, 0, 32),
+                        BackgroundColor3 = Library.Theme["Tab"],
+                        ScaleType = Enum.ScaleType.Crop,
+                        BorderSizePixel = 0
+                    }):AddToTheme({BackgroundColor3 = 'Tab'})
+                    Library:Create("UICorner", { Name = "\0", Parent = AvatarImg.Instance, CornerRadius = UDim.new(1, 0) })
+
+                    local RingColor = (MsgRole ~= "" and MsgRoleColor) or (IsSelf and Library.Theme["Accent"]) or Library.Theme["Outline"]
+                    local AvatarStroke = Library:Create("UIStroke", {
+                        Name = "\0",
+                        Parent = AvatarImg.Instance,
+                        Color = RingColor,
+                        Thickness = (MsgRole ~= "" or IsSelf) and 1.3 or 1,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                    })
+                    if MsgRole == "" then
+                        AvatarStroke:AddToTheme({Color = IsSelf and 'Accent' or 'Outline'})
+                    end
+
+                    ApplyAvatarAsync(AvatarImg.Instance, Msg.avatarUrl, MsgUserId)
+                end
+
+                -- Column holding optional metadata header + fit-to-content chat bubble
+                local MsgColumn = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Row.Instance,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(0, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.XY,
+                    LayoutOrder = IsSelf and 1 or 2,
+                    BorderSizePixel = 0
                 })
                 Library:Create("UIListLayout", {
                     Name = "\0",
-                    Parent = Inner.Instance,
+                    Parent = MsgColumn.Instance,
+                    FillDirection = Enum.FillDirection.Vertical,
+                    HorizontalAlignment = IsSelf and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left,
                     Padding = UDim.new(0, 3),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
-                local MetaRow = Library:Create("Frame", {
+                if not IsGrouped then
+                    local MetaRow = Library:Create("Frame", {
+                        Name = "\0",
+                        Parent = MsgColumn.Instance,
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(0, 0, 0, 16),
+                        AutomaticSize = Enum.AutomaticSize.X,
+                        LayoutOrder = 1,
+                        BorderSizePixel = 0
+                    })
+                    Library:Create("UIListLayout", {
+                        Name = "\0",
+                        Parent = MetaRow.Instance,
+                        FillDirection = Enum.FillDirection.Horizontal,
+                        VerticalAlignment = Enum.VerticalAlignment.Center,
+                        HorizontalAlignment = IsSelf and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left,
+                        Padding = UDim.new(0, 5),
+                        SortOrder = Enum.SortOrder.LayoutOrder
+                    })
+
+                    local NameLabel = Library:Create("TextLabel", {
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        TextSize = Library.FontSize - 2,
+                        Parent = MetaRow.Instance,
+                        TextColor3 = (MsgRole ~= "" and MsgRoleColor) or (IsSelf and Library.Theme["Accent"]) or Library.Theme["Text"],
+                        Text = SenderDisplay,
+                        RichText = false,
+                        LayoutOrder = IsSelf and 3 or 1,
+                        BackgroundTransparency = 1,
+                        AutomaticSize = Enum.AutomaticSize.XY,
+                        BorderSizePixel = 0
+                    })
+                    if MsgRole == "" then
+                        NameLabel:AddToTheme({TextColor3 = IsSelf and 'Accent' or 'Text'})
+                    end
+
+                    if SenderUser ~= "" and string.lower(SenderUser) ~= string.lower(SenderDisplay) then
+                        Library:Create("TextLabel", {
+                            Name = "\0",
+                            FontFace = Library.Font,
+                            TextSize = Library.FontSize - 4,
+                            Parent = MetaRow.Instance,
+                            TextColor3 = Library.Theme["Inactive Text"],
+                            Text = "@" .. SenderUser,
+                            RichText = false,
+                            LayoutOrder = IsSelf and 2 or 2,
+                            BackgroundTransparency = 1,
+                            AutomaticSize = Enum.AutomaticSize.XY,
+                            BorderSizePixel = 0
+                        }):AddToTheme({TextColor3 = 'Inactive Text'})
+                    end
+
+                    if MsgRole ~= "" then
+                        local Badge = Library:Create("TextLabel", {
+                            Name = "\0",
+                            FontFace = Library.Font,
+                            TextSize = Library.FontSize - 5,
+                            Parent = MetaRow.Instance,
+                            Text = string.upper(MsgRole),
+                            TextColor3 = Library:GetContrastColor(MsgRoleColor),
+                            BackgroundColor3 = MsgRoleColor,
+                            Size = UDim2.new(0, 0, 0, 14),
+                            AutomaticSize = Enum.AutomaticSize.X,
+                            LayoutOrder = IsSelf and 4 or 3,
+                            BorderSizePixel = 0
+                        })
+                        Library:Create("UICorner", { Name = "\0", Parent = Badge.Instance, CornerRadius = UDim.new(0, 4) })
+                        Library:Create("UIPadding", { Name = "\0", Parent = Badge.Instance, PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5) })
+                    end
+
+                    Library:Create("TextLabel", {
+                        Name = "\0",
+                        FontFace = Library.Font,
+                        TextSize = Library.FontSize - 4,
+                        Parent = MetaRow.Instance,
+                        TextColor3 = Library.Theme["Inactive Text"],
+                        Text = FormatTimestamp(CreatedAtMs),
+                        LayoutOrder = IsSelf and 1 or 4,
+                        BackgroundTransparency = 1,
+                        AutomaticSize = Enum.AutomaticSize.XY,
+                        BorderSizePixel = 0
+                    }):AddToTheme({TextColor3 = 'Inactive Text'})
+                end
+
+                -- Compute tight fit-to-content bubble dimensions
+                local MsgTextSize = Library.FontSize - 1
+                local MaxBubbleInnerWidth = math.max(150, math.min(440, math.floor((ViewportWidth - 88) * 0.72)))
+                local MeasuredW, MeasuredH = MeasureText(Content, MsgTextSize, MaxBubbleInnerWidth)
+                local BubbleW = math.clamp(MeasuredW + 24, 42, MaxBubbleInnerWidth + 24)
+                local BubbleH = math.max(30, MeasuredH + 14)
+
+                local BubbleBgFn = IsSelf
+                    and function() return Library:LerpColor(Library.Theme["Tab"], Library.Theme["Accent"], 0.22) end
+                    or function() return Library.Theme["Tab"] end
+
+                local BubbleStrokeFn = IsSelf
+                    and function() return Library:LerpColor(Library.Theme["Outline"], Library.Theme["Accent"], 0.45) end
+                    or function() return Library.Theme["Outline"] end
+
+                local Bubble = Library:Create("Frame", {
                     Name = "\0",
-                    Parent = Inner.Instance,
-                    BackgroundTransparency = 1,
-                    Size = UDim2.new(1, 0, 0, 15),
-                    LayoutOrder = 1,
-                    BorderSizePixel = 0
+                    Parent = MsgColumn.Instance,
+                    Size = UDim2.new(0, BubbleW, 0, BubbleH),
+                    LayoutOrder = 2,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = BubbleBgFn(),
+                    BackgroundTransparency = AnimateIn and 0.65 or 0
+                }):AddToTheme({BackgroundColor3 = BubbleBgFn})
+
+                Library:Create("UICorner", {
+                    Name = "\0",
+                    Parent = Bubble.Instance,
+                    CornerRadius = UDim.new(0, 10)
                 })
 
-                Library:Create("TextLabel", {
+                local BubbleStroke = Library:Create("UIStroke", {
                     Name = "\0",
-                    FontFace = Library.Font,
-                    TextSize = Library.FontSize - 2,
-                    Parent = MetaRow.Instance,
-                    TextColor3 = IsSelf and Library.Theme["Accent"] or Library.Theme["Text"],
-                    Text = HeaderLabelText,
-                    RichText = false,
-                    Size = UDim2.new(1, -44, 1, 0),
-                    TextTruncate = Enum.TextTruncate.AtEnd,
-                    BackgroundTransparency = 1,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    BorderSizePixel = 0
-                }):AddToTheme({TextColor3 = IsSelf and 'Accent' or 'Text'})
+                    Parent = Bubble.Instance,
+                    Color = BubbleStrokeFn(),
+                    Transparency = AnimateIn and 0.7 or 0,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = BubbleStrokeFn})
 
-                Library:Create("TextLabel", {
+                local BubbleText = Library:Create("TextLabel", {
                     Name = "\0",
                     FontFace = Library.Font,
-                    TextSize = Library.FontSize - 3,
-                    Parent = MetaRow.Instance,
-                    TextColor3 = Library.Theme["Inactive Text"],
-                    Text = FormatTimestamp(Msg.createdAt),
-                    AnchorPoint = Vector2.new(1, 0),
-                    Position = UDim2.new(1, 0, 0, 0),
-                    Size = UDim2.new(0, 40, 1, 0),
-                    BackgroundTransparency = 1,
-                    TextXAlignment = Enum.TextXAlignment.Right,
-                    BorderSizePixel = 0
-                }):AddToTheme({TextColor3 = 'Inactive Text'})
-
-                Library:Create("TextLabel", {
-                    Name = "\0",
-                    FontFace = Library.Font,
-                    TextSize = Library.FontSize - 1,
-                    Parent = Inner.Instance,
+                    TextSize = MsgTextSize,
+                    Parent = Bubble.Instance,
                     TextColor3 = Library.Theme["Text"],
+                    TextTransparency = AnimateIn and 0.65 or 0,
                     Text = Content,
                     RichText = false,
                     TextWrapped = true,
-                    LayoutOrder = 2,
-                    Size = UDim2.new(1, 0, 0, 0),
-                    AutomaticSize = Enum.AutomaticSize.Y,
+                    Position = UDim2.new(0, 11, 0, 7),
+                    Size = UDim2.new(1, -22, 1, -14),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
+                    TextYAlignment = Enum.TextYAlignment.Center,
                     BorderSizePixel = 0
                 }):AddToTheme({TextColor3 = 'Text'})
+
+                if AnimateIn then
+                    Bubble:Tween({BackgroundTransparency = 0}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                    BubbleStroke:Tween({Transparency = 0}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                    BubbleText:Tween({TextTransparency = 0}, TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+                end
 
                 table.insert(Chat.RenderedRows, Row)
                 while #Chat.RenderedRows > Chat.MaxMessages do
@@ -8141,7 +8857,7 @@ end
                 end
 
                 if NearBottom or IsSelf then
-                    ScrollToBottom()
+                    ScrollToBottom(not AnimateIn)
                 end
             end
 
@@ -8156,13 +8872,32 @@ end
 
             local ActiveSession = 0
 
+            local function FetchSelfProfileHttp()
+                if Chat.DiscordId == "" then return end
+                task.spawn(function()
+                    local UName, DName = GetIdentity()
+                    local Path = string.format(
+                        "/profile?discordId=%s&username=%s&displayName=%s",
+                        HttpService:UrlEncode(Chat.DiscordId),
+                        HttpService:UrlEncode(UName),
+                        HttpService:UrlEncode(DName)
+                    )
+                    local Ok, _, Data = ApiRequest("GET", Path, nil)
+                    if Ok and type(Data) == "table" and type(Data.profile) == "table" then
+                        UpdateSelfProfileUI(Data.profile)
+                    end
+                end)
+            end
+
             local function StartHttpPolling(SessionId)
                 SetStatus("POLL", Color3.fromRGB(52, 211, 153), "No messages yet — say hello!")
+                FetchSelfProfileHttp()
 
                 Library:Thread(function()
+                    local FirstBatch = true
                     while not Chat.Disposed and SessionId == ActiveSession do
                         local Query = string.format(
-                            "/messages?since=%d&limit=50&clientId=%s",
+                            "/messages?since=%d&limit=60&clientId=%s",
                             Chat.LastMessageId,
                             HttpService:UrlEncode(ClientId)
                         )
@@ -8180,8 +8915,9 @@ end
                             end
                             if type(Data.messages) == "table" then
                                 for _, Msg in ipairs(Data.messages) do
-                                    RenderMessage(Msg)
+                                    RenderMessage(Msg, not FirstBatch)
                                 end
+                                FirstBatch = false
                             end
                         elseif Status == 401 then
                             Chat.Connected = false
@@ -8233,11 +8969,12 @@ end
                     if WsConnect then
                         local UName, DName = GetIdentity()
                         local WsUrl = string.format(
-                            "%s/ws?key=%s&clientId=%s&userId=%d&username=%s&displayName=%s",
+                            "%s/ws?key=%s&clientId=%s&userId=%d&discordId=%s&username=%s&displayName=%s",
                             ToWebSocketUrl(BaseUrl),
                             HttpService:UrlEncode(_ApiKey),
                             HttpService:UrlEncode(ClientId),
                             LocalUserId,
+                            HttpService:UrlEncode(Chat.DiscordId),
                             HttpService:UrlEncode(UName),
                             HttpService:UrlEncode(DName)
                         )
@@ -8253,8 +8990,9 @@ end
                             Chat.Connected = true
                             SetStatus("LIVE", Color3.fromRGB(52, 211, 153), "No messages yet — say hello!")
 
-                            if Sock.OnMessage then
-                                Sock.OnMessage:Connect(function(Raw)
+                            local MsgSignal = Sock.OnMessage or Sock.MessageReceived
+                            if MsgSignal then
+                                MsgSignal:Connect(function(Raw)
                                     if Chat.Disposed or SessionId ~= ActiveSession then return end
                                     if Raw == "pong" then return end
 
@@ -8267,12 +9005,23 @@ end
                                         Chat:SetOnlineCount(Payload.online)
                                     end
 
-                                    if Payload.type == "init" and type(Payload.messages) == "table" then
-                                        for _, Msg in ipairs(Payload.messages) do
-                                            RenderMessage(Msg)
+                                    if Payload.type == "init" then
+                                        if type(Payload.self) == "table" then
+                                            UpdateSelfProfileUI(Payload.self)
+                                        end
+                                        if type(Payload.messages) == "table" then
+                                            for _, Msg in ipairs(Payload.messages) do
+                                                RenderMessage(Msg, false)
+                                            end
+                                            ScrollToBottom(true)
                                         end
                                     elseif Payload.type == "message" and type(Payload.message) == "table" then
-                                        RenderMessage(Payload.message)
+                                        RenderMessage(Payload.message, true)
+                                    elseif Payload.type == "purge" then
+                                        local ByName = tostring(Payload.by or "Owner")
+                                        ClearFeed("Chat cleared by " .. ByName .. ".")
+                                    elseif Payload.type == "notice" and Payload.message then
+                                        RenderSystemNotice(tostring(Payload.message))
                                     elseif Payload.type == "error" and Payload.error then
                                         Library:Notification({
                                             Name = "Global Chat",
@@ -8284,8 +9033,9 @@ end
                                 end)
                             end
 
-                            if Sock.OnClose then
-                                Sock.OnClose:Connect(function()
+                            local CloseSignal = Sock.OnClose or Sock.Closed
+                            if CloseSignal then
+                                CloseSignal:Connect(function()
                                     if Chat.Disposed or SessionId ~= ActiveSession then return end
                                     Chat.Socket = nil
                                     Chat.Connected = false
@@ -8298,7 +9048,6 @@ end
                                 end)
                             end
 
-                            -- Keep-alive heartbeat thread
                             Library:Thread(function()
                                 while not Chat.Disposed and SessionId == ActiveSession and Chat.Socket == Sock do
                                     task.wait(25)
@@ -8314,7 +9063,6 @@ end
                         end
                     end
 
-                    -- Fallback to HTTP polling when WebSocket is unavailable or fails
                     StartHttpPolling(SessionId)
                 end)
             end
@@ -8336,7 +9084,7 @@ end
                 end
 
                 local Now = os.clock()
-                if Now - Chat.LastSendTime < 1.2 then
+                if not Chat.IsOwner and (Now - Chat.LastSendTime < 1.2) then
                     Library:Notification({
                         Name = "Global Chat",
                         Description = "Slow down — wait a moment before sending again.",
@@ -8349,12 +9097,13 @@ end
 
                 Items["Input"].Instance.Text = ""
                 local UName, DName = GetIdentity()
+                local Outgoing = string.sub(Clean, 1, 240)
 
                 if Chat.Socket then
                     local SentOk = pcall(function()
                         Chat.Socket:Send(HttpService:JSONEncode({
                             type = "send",
-                            content = string.sub(Clean, 1, 240),
+                            content = Outgoing,
                             username = UName,
                             displayName = DName,
                         }))
@@ -8369,17 +9118,21 @@ end
                     local Ok, Status, Data = ApiRequest("POST", "/messages", {
                         clientId = ClientId,
                         userId = LocalUserId,
+                        discordId = Chat.DiscordId,
                         username = UName,
                         displayName = DName,
-                        content = string.sub(Clean, 1, 240),
+                        content = Outgoing,
                     })
 
                     if Ok and type(Data) == "table" then
                         if Data.online ~= nil then
                             Chat:SetOnlineCount(Data.online)
                         end
+                        if Data.notice then
+                            RenderSystemNotice(tostring(Data.notice))
+                        end
                         if type(Data.message) == "table" then
-                            RenderMessage(Data.message)
+                            RenderMessage(Data.message, true)
                         end
                     else
                         local ErrMsg = (type(Data) == "table" and Data.error) or ("Failed to send (HTTP " .. tostring(Status) .. ")")
