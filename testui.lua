@@ -1450,50 +1450,7 @@ local Library = {
     end
 
     Library.AddShadow = function(Self, ParentInstance, CornerRadius, ZIndex)
-        if not ParentInstance or ParentInstance.AutomaticSize ~= Enum.AutomaticSize.None then
-            return nil, nil
-        end
-
-        CornerRadius = CornerRadius or 10
-        ZIndex = ZIndex or 0
-
-        local Outer = Library:Create("Frame", {
-            Name = "\0",
-            Parent = ParentInstance,
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 5),
-            Size = UDim2.new(1, 18, 1, 18),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 0.84,
-            BorderSizePixel = 0,
-            ZIndex = ZIndex
-        })
-        Outer.Instance:SetAttribute("EXT_Shadow", true)
-        Library:Create("UICorner", {
-            Name = "\0",
-            Parent = Outer.Instance,
-            CornerRadius = UDim.new(0, CornerRadius + 5)
-        })
-
-        local Inner = Library:Create("Frame", {
-            Name = "\0",
-            Parent = ParentInstance,
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 2),
-            Size = UDim2.new(1, 8, 1, 8),
-            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
-            BackgroundTransparency = 0.72,
-            BorderSizePixel = 0,
-            ZIndex = ZIndex
-        })
-        Inner.Instance:SetAttribute("EXT_Shadow", true)
-        Library:Create("UICorner", {
-            Name = "\0",
-            Parent = Inner.Instance,
-            CornerRadius = UDim.new(0, CornerRadius + 2)
-        })
-
-        return Outer, Inner
+        return nil, nil
     end
 
     Library.AddAccentShimmer = function(Self, ParentInstance, ZIndex)
@@ -8031,7 +7988,7 @@ end
                     Name = "\0",
                     Parent = Items["Card"].Instance,
                     Position = UDim2.new(0, 0, 0, 44),
-                    Size = UDim2.new(1, 0, 1, -98),
+                    Size = UDim2.new(1, 0, 1, -108),
                     BackgroundColor3 = Library.Theme["Background"],
                     BackgroundTransparency = 0.35,
                     BorderSizePixel = 0,
@@ -8054,7 +8011,7 @@ end
                 Items["MessagesLayout"] = Library:Create("UIListLayout", {
                     Name = "\0",
                     Parent = Items["Messages"].Instance,
-                    Padding = UDim.new(0, 3),
+                    Padding = UDim.new(0, 4),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
@@ -8074,13 +8031,82 @@ end
                     BorderSizePixel = 0
                 }):AddToTheme({TextColor3 = 'Inactive Text'})
 
-                -- Bottom Composer Bar
+                -- Floating Emoji Picker Popup (above composer)
+                local EmojiPickerList = {
+                    "😂", "🤣", "💀", "🔥", "😭", "❤️",
+                    "💯", "👀", "👍", "👎", "👑", "💸",
+                    "🐐", "🤡", "😎", "🙏", "😈", "🫡",
+                    "🗿", "🤫", "😡", "🥶", "🥵", "🤔",
+                    "✨", "🚀", "⚡", "🏆", "👋", "✅",
+                    "❌", "💔", "😜", "🥺", "👏", "💪",
+                }
+                local EmojiPickerOpen = false
+
+                Items["EmojiPanel"] = Library:Create("Frame", {
+                    Name = "\0",
+                    Parent = Items["Card"].Instance,
+                    AnchorPoint = Vector2.new(1, 1),
+                    Position = UDim2.new(1, -12, 1, -70),
+                    Size = UDim2.new(0, 248, 0, 212),
+                    Visible = false,
+                    ZIndex = 20,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Tab"]
+                }):AddToTheme({BackgroundColor3 = 'Tab'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["EmojiPanel"].Instance, CornerRadius = UDim.new(0, 10) })
+                Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["EmojiPanel"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                local EmojiTitle = Library:Create("TextLabel", {
+                    Name = "\0",
+                    FontFace = Library.Font,
+                    TextSize = Library.FontSize - 3,
+                    Parent = Items["EmojiPanel"].Instance,
+                    Position = UDim2.new(0, 10, 0, 7),
+                    Size = UDim2.new(1, -20, 0, 16),
+                    Text = "Emojis · or type :joy: :fire: :skull:",
+                    TextColor3 = Library.Theme["Inactive Text"],
+                    BackgroundTransparency = 1,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 21,
+                    BorderSizePixel = 0
+                }):AddToTheme({TextColor3 = 'Inactive Text'})
+
+                local EmojiGrid = Library:Create("ScrollingFrame", {
+                    Name = "\0",
+                    Parent = Items["EmojiPanel"].Instance,
+                    Position = UDim2.new(0, 8, 0, 26),
+                    Size = UDim2.new(1, -16, 1, -34),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    Active = true,
+                    CanvasSize = UDim2.new(0, 0, 0, 0),
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    ScrollBarThickness = 2,
+                    ScrollBarImageColor3 = Library.Theme["Accent"],
+                    ZIndex = 21
+                }):AddToTheme({ScrollBarImageColor3 = 'Accent'})
+
+                Library:Create("UIGridLayout", {
+                    Name = "\0",
+                    Parent = EmojiGrid.Instance,
+                    CellSize = UDim2.new(0, 34, 0, 30),
+                    CellPadding = UDim2.new(0, 4, 0, 4),
+                    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                    SortOrder = Enum.SortOrder.LayoutOrder
+                })
+
+                -- Bottom Composer Bar (spacious height)
                 Items["Composer"] = Library:Create("Frame", {
                     Name = "\0",
                     Parent = Items["Card"].Instance,
                     AnchorPoint = Vector2.new(0, 1),
                     Position = UDim2.new(0, 0, 1, 0),
-                    Size = UDim2.new(1, 0, 0, 54),
+                    Size = UDim2.new(1, 0, 0, 64),
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Tab"]
                 }):AddToTheme({BackgroundColor3 = 'Tab'})
@@ -8108,12 +8134,12 @@ end
                     Parent = Items["Composer"].Instance,
                     AnchorPoint = Vector2.new(0, 0.5),
                     Position = UDim2.new(0, 12, 0.5, 0),
-                    Size = UDim2.new(1, -104, 0, 34),
+                    Size = UDim2.new(1, -158, 0, 42),
                     ClipsDescendants = true,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Background"]
                 }):AddToTheme({BackgroundColor3 = 'Background'})
-                Library:Create("UICorner", { Name = "\0", Parent = Items["InputBox"].Instance, CornerRadius = UDim.new(0, 8) })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["InputBox"].Instance, CornerRadius = UDim.new(0, 9) })
                 Items["InputStroke"] = Library:Create("UIStroke", {
                     Name = "\0",
                     Parent = Items["InputBox"].Instance,
@@ -8125,8 +8151,8 @@ end
                     Name = "\0",
                     Parent = Items["InputBox"].Instance,
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, 10, 0.5, 0),
-                    Size = UDim2.new(0, 14, 0, 14),
+                    Position = UDim2.new(0, 12, 0.5, 0),
+                    Size = UDim2.new(0, 15, 0, 15),
                     BackgroundTransparency = 1,
                     Image = "rbxassetid://137221434134904",
                     ImageColor3 = Library.Theme["Inactive Text"],
@@ -8152,19 +8178,96 @@ end
                 Items["Input"] = Library:Create("TextBox", {
                     Name = "\0",
                     FontFace = Library.Font,
-                    TextSize = Library.FontSize - 1,
+                    TextSize = Library.FontSize,
                     Parent = Items["InputBox"].Instance,
                     PlaceholderColor3 = Library.Theme["Inactive Text"],
                     PlaceholderText = "Message Global Chat...",
                     TextColor3 = Library.Theme["Text"],
                     Text = "",
-                    Position = UDim2.new(0, 32, 0, 0),
-                    Size = UDim2.new(1, -44, 1, 0),
+                    Position = UDim2.new(0, 35, 0, 0),
+                    Size = UDim2.new(1, -47, 1, 0),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ClearTextOnFocus = false,
                     BorderSizePixel = 0
                 }):AddToTheme({TextColor3 = 'Text'})
+
+                local function SetEmojiPickerOpen(State)
+                    EmojiPickerOpen = State == true
+                    Items["EmojiPanel"].Instance.Visible = EmojiPickerOpen
+                    if Items["EmojiStroke"] then
+                        Items["EmojiStroke"]:ChangeItemTheme({Color = EmojiPickerOpen and "Accent" or "Outline"})
+                        Items["EmojiStroke"]:Tween({Color = EmojiPickerOpen and Library.Theme["Accent"] or Library.Theme["Outline"]})
+                    end
+                end
+
+                for Idx, EmojiChar in ipairs(EmojiPickerList) do
+                    local EBtn = Library:Create("TextButton", {
+                        Name = "\0",
+                        Parent = EmojiGrid.Instance,
+                        Text = EmojiChar,
+                        Font = Enum.Font.SourceSans,
+                        TextSize = 19,
+                        TextColor3 = Color3.fromRGB(255, 255, 255),
+                        AutoButtonColor = false,
+                        LayoutOrder = Idx,
+                        ZIndex = 22,
+                        BorderSizePixel = 0,
+                        BackgroundColor3 = Library.Theme["Background"]
+                    }):AddToTheme({BackgroundColor3 = 'Background'})
+                    Library:Create("UICorner", { Name = "\0", Parent = EBtn.Instance, CornerRadius = UDim.new(0, 6) })
+
+                    EBtn:OnHover(function()
+                        EBtn:Tween({BackgroundColor3 = Library.Theme["Hovered Element"]})
+                    end, function()
+                        EBtn:Tween({BackgroundColor3 = Library.Theme["Background"]})
+                    end)
+
+                    EBtn:Connect("MouseButton1Down", function()
+                        local Cur = Items["Input"].Instance.Text or ""
+                        if #Cur + #EmojiChar <= 240 then
+                            Items["Input"].Instance.Text = Cur .. EmojiChar
+                        end
+                    end)
+                end
+
+                Items["EmojiButton"] = Library:Create("TextButton", {
+                    Name = "\0",
+                    Parent = Items["Composer"].Instance,
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, -100, 0.5, 0),
+                    Size = UDim2.new(0, 40, 0, 42),
+                    Text = "😀",
+                    Font = Enum.Font.SourceSans,
+                    TextSize = 18,
+                    TextColor3 = Color3.fromRGB(255, 255, 255),
+                    AutoButtonColor = false,
+                    BorderSizePixel = 0,
+                    BackgroundColor3 = Library.Theme["Background"]
+                }):AddToTheme({BackgroundColor3 = 'Background'})
+                Library:Create("UICorner", { Name = "\0", Parent = Items["EmojiButton"].Instance, CornerRadius = UDim.new(0, 9) })
+                Items["EmojiStroke"] = Library:Create("UIStroke", {
+                    Name = "\0",
+                    Parent = Items["EmojiButton"].Instance,
+                    Color = Library.Theme["Outline"],
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                }):AddToTheme({Color = 'Outline'})
+
+                Items["EmojiButton"]:OnHover(function()
+                    Items["EmojiButton"]:Tween({BackgroundColor3 = Library.Theme["Hovered Element"]})
+                    if not EmojiPickerOpen then
+                        Items["EmojiStroke"]:Tween({Color = Library.Theme["Accent"]})
+                    end
+                end, function()
+                    Items["EmojiButton"]:Tween({BackgroundColor3 = Library.Theme["Background"]})
+                    if not EmojiPickerOpen then
+                        Items["EmojiStroke"]:Tween({Color = Library.Theme["Outline"]})
+                    end
+                end)
+
+                Items["EmojiButton"]:Connect("MouseButton1Down", function()
+                    SetEmojiPickerOpen(not EmojiPickerOpen)
+                end)
 
                 Items["Input"]:Connect("Focused", function()
                     Items["InputStroke"]:ChangeItemTheme({Color = "Accent"})
@@ -8177,6 +8280,7 @@ end
                     Items["InputStroke"]:Tween({Color = Library.Theme["Outline"]})
                     Items["InputIcon"]:Tween({ImageColor3 = Library.Theme["Inactive Text"]})
                     if EnterPressed then
+                        SetEmojiPickerOpen(false)
                         local Text = Items["Input"].Instance.Text
                         if Text and #string.gsub(Text, "%s+", "") > 0 then
                             Chat:Send(Text)
@@ -8194,27 +8298,27 @@ end
                     if Len >= 160 then
                         Items["CharCount"].Instance.Visible = true
                         Items["CharCount"].Instance.Text = tostring(Len) .. "/240"
-                        Items["Input"].Instance.Size = UDim2.new(1, -86, 1, 0)
+                        Items["Input"].Instance.Size = UDim2.new(1, -89, 1, 0)
                     else
                         Items["CharCount"].Instance.Visible = false
-                        Items["Input"].Instance.Size = UDim2.new(1, -44, 1, 0)
+                        Items["Input"].Instance.Size = UDim2.new(1, -47, 1, 0)
                     end
                 end)
 
                 Items["SendButton"] = Library:Create("TextButton", {
                     Name = "\0",
                     FontFace = Library.Font,
-                    TextSize = Library.FontSize - 1,
+                    TextSize = Library.FontSize,
                     Parent = Items["Composer"].Instance,
                     AnchorPoint = Vector2.new(1, 0.5),
                     Position = UDim2.new(1, -12, 0.5, 0),
-                    Size = UDim2.new(0, 78, 0, 34),
+                    Size = UDim2.new(0, 82, 0, 42),
                     Text = "",
                     AutoButtonColor = false,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Accent"]
                 }):AddToTheme({BackgroundColor3 = 'Accent'})
-                Library:Create("UICorner", { Name = "\0", Parent = Items["SendButton"].Instance, CornerRadius = UDim.new(0, 8) })
+                Library:Create("UICorner", { Name = "\0", Parent = Items["SendButton"].Instance, CornerRadius = UDim.new(0, 9) })
                 Library:Create("UIGradient", {
                     Name = "\0",
                     Parent = Items["SendButton"].Instance,
@@ -8238,7 +8342,7 @@ end
                     FillDirection = Enum.FillDirection.Horizontal,
                     HorizontalAlignment = Enum.HorizontalAlignment.Center,
                     VerticalAlignment = Enum.VerticalAlignment.Center,
-                    Padding = UDim.new(0, 5),
+                    Padding = UDim.new(0, 6),
                     SortOrder = Enum.SortOrder.LayoutOrder
                 })
 
@@ -8248,7 +8352,7 @@ end
                     Image = "rbxassetid://77568172255959",
                     ImageColor3 = Library:GetContrastColor(Library.Theme["Accent"]),
                     BackgroundTransparency = 1,
-                    Size = UDim2.new(0, 13, 0, 13),
+                    Size = UDim2.new(0, 14, 0, 14),
                     LayoutOrder = 1,
                     BorderSizePixel = 0
                 }):AddToTheme({ImageColor3 = function() return Library:GetContrastColor(Library.Theme["Accent"]) end})
@@ -8256,7 +8360,7 @@ end
                 Items["SendLabel"] = Library:Create("TextLabel", {
                     Name = "\0",
                     FontFace = Library.Font,
-                    TextSize = Library.FontSize - 1,
+                    TextSize = Library.FontSize,
                     Parent = SendInner.Instance,
                     TextColor3 = Library:GetContrastColor(Library.Theme["Accent"]),
                     Text = "Send",
@@ -8271,6 +8375,10 @@ end
                 end, function()
                     Items["SendButton"]:Tween({BackgroundTransparency = 0})
                 end)
+
+                Chat._CloseEmojiPicker = function()
+                    SetEmojiPickerOpen(false)
+                end
 
                 Chat.Items = Items
             end
@@ -8785,12 +8893,12 @@ end
                     }):AddToTheme({TextColor3 = 'Inactive Text'})
                 end
 
-                -- Compute tight fit-to-content bubble dimensions
-                local MsgTextSize = Library.FontSize - 1
-                local MaxBubbleInnerWidth = math.max(150, math.min(440, math.floor((ViewportWidth - 88) * 0.72)))
+                -- Compute comfortable fit-to-content bubble dimensions
+                local MsgTextSize = Library.FontSize
+                local MaxBubbleInnerWidth = math.max(170, math.min(460, math.floor((ViewportWidth - 88) * 0.74)))
                 local MeasuredW, MeasuredH = MeasureText(Content, MsgTextSize, MaxBubbleInnerWidth)
-                local BubbleW = math.clamp(MeasuredW + 24, 42, MaxBubbleInnerWidth + 24)
-                local BubbleH = math.max(30, MeasuredH + 14)
+                local BubbleW = math.clamp(MeasuredW + 30, 48, MaxBubbleInnerWidth + 30)
+                local BubbleH = math.max(36, MeasuredH + 18)
 
                 local BubbleBgFn = IsSelf
                     and function() return Library:LerpColor(Library.Theme["Tab"], Library.Theme["Accent"], 0.22) end
@@ -8813,7 +8921,7 @@ end
                 Library:Create("UICorner", {
                     Name = "\0",
                     Parent = Bubble.Instance,
-                    CornerRadius = UDim.new(0, 10)
+                    CornerRadius = UDim.new(0, 11)
                 })
 
                 local BubbleStroke = Library:Create("UIStroke", {
@@ -8834,8 +8942,8 @@ end
                     Text = Content,
                     RichText = false,
                     TextWrapped = true,
-                    Position = UDim2.new(0, 11, 0, 7),
-                    Size = UDim2.new(1, -22, 1, -14),
+                    Position = UDim2.new(0, 14, 0, 8),
+                    Size = UDim2.new(1, -28, 1, -16),
                     BackgroundTransparency = 1,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     TextYAlignment = Enum.TextYAlignment.Center,
@@ -9095,9 +9203,10 @@ end
                 end
                 Chat.LastSendTime = Now
 
+                if Chat._CloseEmojiPicker then Chat._CloseEmojiPicker() end
                 Items["Input"].Instance.Text = ""
                 local UName, DName = GetIdentity()
-                local Outgoing = string.sub(Clean, 1, 240)
+                local Outgoing = string.sub(ReplaceEmojis(Clean), 1, 240)
 
                 if Chat.Socket then
                     local SentOk = pcall(function()
