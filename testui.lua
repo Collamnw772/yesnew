@@ -869,22 +869,7 @@ local Library = {
                 ZIndex = Z or 99998,
             })
 
-            local Glow = nil
-            if GlowPos and GlowSize then
-                Glow = Library:Create("Frame", {
-                    Name = "Glow",
-                    Position = GlowPos,
-                    Size = GlowSize,
-                    BackgroundColor3 = Library.Theme["Accent"],
-                    BackgroundTransparency = 1,
-                    BorderSizePixel = 0,
-                    Parent = Hit.Instance,
-                    ZIndex = (Z or 99998) + 1,
-                }):AddToTheme({BackgroundColor3 = "Accent"})
-                Library:Create("UICorner", { CornerRadius = UDim.new(0, 3), Parent = Glow.Instance })
-            end
-
-            return { Button = Hit, Glow = Glow, Side = Side }
+            return { Button = Hit, Glow = nil, Side = Side }
         end
 
         local Handles = {
@@ -1477,38 +1462,7 @@ local Library = {
     end
 
     Library.AddAccentShimmer = function(Self, ParentInstance, ZIndex)
-        local Shimmer = Library:Create("Frame", {
-            Name = "\0",
-            Parent = ParentInstance,
-            AnchorPoint = Vector2.new(0.5, 0),
-            Position = UDim2.new(0.5, 0, 0, 0),
-            Size = UDim2.new(0.75, 0, 0, 2),
-            BackgroundColor3 = Library.Theme["Accent"],
-            BackgroundTransparency = 0.15,
-            BorderSizePixel = 0,
-            ZIndex = ZIndex or 4
-        }):AddToTheme({BackgroundColor3 = "Accent"})
-        Shimmer.Instance:SetAttribute("EXT_TopLayer", true)
-
-        Library:Create("UICorner", {
-            Name = "\0",
-            Parent = Shimmer.Instance,
-            CornerRadius = UDim.new(1, 0)
-        })
-
-        Library:Create("UIGradient", {
-            Name = "\0",
-            Parent = Shimmer.Instance,
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 1),
-                NumberSequenceKeypoint.new(0.25, 0.25),
-                NumberSequenceKeypoint.new(0.5, 0),
-                NumberSequenceKeypoint.new(0.75, 0.25),
-                NumberSequenceKeypoint.new(1, 1)
-            })
-        })
-
-        return Shimmer
+        return nil
     end
 
     Library.PopupPosition = function(Self, Anchor, Popup, ExtraY, PopupWidth, PopupHeight)
@@ -5108,9 +5062,11 @@ end
                     AnchorPoint = Vector2.new(1, 0.5),
                     Position = UDim2.new(1, 0, 0.5, 0),
                     Size = UDim2.new(0, 34, 0, 18),
+                    Active = false,
+                    ZIndex = 2,
                     BorderSizePixel = 0,
-                    BackgroundColor3 = Library.Theme["Background"]
-                }):AddToTheme({BackgroundColor3 = 'Background'})
+                    BackgroundColor3 = Library.Theme["Tab"]
+                }):AddToTheme({BackgroundColor3 = 'Tab'})
 
                 Items["Indicator"] = Items["IndicatorOutline"]
                 
@@ -5128,32 +5084,19 @@ end
                     ApplyStrokeMode = Enum.ApplyStrokeMode.Border
                 }):AddToTheme({Color = 'Outline'})
                 
+                -- Kept hidden strictly for external field compatibility; track colors directly on IndicatorOutline
                 Items["Inline"] = Library:Create("Frame", {
                     Name = "\0",
                     Parent = Items["IndicatorOutline"].Instance,
                     Size = UDim2.new(1, 0, 1, 0),
+                    Visible = false,
+                    Active = false,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Accent"]
                 }):AddToTheme({BackgroundColor3 = 'Accent'})
                 Items["Inline"].Instance:SetAttribute("IsToggleInline", true)
                 Items["Inline"].Instance:SetAttribute("ToggleValue", false)
-                
-                Library:Create("UICorner", {
-                    Name = "\0",
-                    Parent = Items["Inline"].Instance,
-                    CornerRadius = UDim.new(1, 0)
-                })
-                
-                Library:Create("UIGradient", {
-                    Name = "\0",
-                    Parent = Items["Inline"].Instance,
-                    Rotation = 90,
-                    Color = ColorSequence.new{
-                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                        ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 215, 225))
-                    }
-                })
 
                 Items["Knob"] = Library:Create("Frame", {
                     Name = "\0",
@@ -5161,6 +5104,8 @@ end
                     AnchorPoint = Vector2.new(0, 0.5),
                     Position = UDim2.new(0, 3, 0.5, 0),
                     Size = UDim2.new(0, 12, 0, 12),
+                    Active = false,
+                    ZIndex = 5,
                     BorderSizePixel = 0,
                     BackgroundColor3 = Library.Theme["Inactive Text"]
                 }):AddToTheme({BackgroundColor3 = 'Inactive Text'})
@@ -5194,23 +5139,28 @@ end
                 Toggle.Items = Items
             end
 
+            local SwitchTween = TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
             Items["Toggle"]:OnHover(function()
-                Items["HoverBg"]:Tween({BackgroundTransparency = 0.55})
+                Items["HoverBg"]:Tween({BackgroundTransparency = 0.6}, SwitchTween)
                 if not Toggle.Value then
-                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme["Hovered Element"]})
-                    Items["Text"]:Tween({TextColor3 = Library.Theme.Text})
+                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme["Hovered Element"]}, SwitchTween)
+                    Items["Knob"]:Tween({BackgroundColor3 = Library.Theme.Text}, SwitchTween)
+                    Items["Text"]:Tween({TextColor3 = Library.Theme.Text}, SwitchTween)
                 end
             end, function()
-                Items["HoverBg"]:Tween({BackgroundTransparency = 1})
+                Items["HoverBg"]:Tween({BackgroundTransparency = 1}, SwitchTween)
                 if not Toggle.Value then
-                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme.Background})
-                    Items["Text"]:Tween({TextColor3 = Library.Theme["Inactive Text"]})
+                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme["Tab"]}, SwitchTween)
+                    Items["Knob"]:Tween({BackgroundColor3 = Library.Theme["Inactive Text"]}, SwitchTween)
+                    Items["Text"]:Tween({TextColor3 = Library.Theme["Inactive Text"]}, SwitchTween)
                 end
             end)
 
             function Toggle:Set(Bool)
                 Bool = Bool == true
-                if Library._LoadingConfig and Toggle._Initialized and Toggle.Value == Bool then
+                local IsFirstInit = not Toggle._Initialized
+                if Library._LoadingConfig and not IsFirstInit and Toggle.Value == Bool then
                     return
                 end
                 Toggle._Initialized = true
@@ -5218,57 +5168,60 @@ end
                 Items["Inline"].Instance:SetAttribute("ToggleValue", Bool)
 
                 local Contrast = Library:GetContrastColor(Library.Theme.Accent)
+                local KnobPos = Bool and UDim2.new(0, 19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
 
-                if Library._LoadingConfig then
+                if Library._LoadingConfig or IsFirstInit then
                     if Bool then
                         Items["Text"]:ChangeItemTheme({TextColor3 = "Text"})
                         Items["Text"].Instance.TextColor3 = Library.Theme.Text
+                        Items["IndicatorOutline"]:ChangeItemTheme({BackgroundColor3 = "Accent"})
+                        Items["IndicatorOutline"].Instance.BackgroundColor3 = Library.Theme.Accent
                         Items["TrackStroke"]:ChangeItemTheme({Color = "Accent"})
                         Items["TrackStroke"].Instance.Color = Library.Theme.Accent
-                        Items["Inline"].Instance.BackgroundTransparency = 0
                         Items["Knob"]:ChangeItemTheme({BackgroundColor3 = function() return Library:GetContrastColor(Library.Theme.Accent) end})
-                        Items["Knob"].Instance.Position = UDim2.new(1, -15, 0.5, 0)
+                        Items["Knob"].Instance.Position = KnobPos
                         Items["Knob"].Instance.BackgroundColor3 = Contrast
                     else
                         Items["Text"]:ChangeItemTheme({TextColor3 = "Inactive Text"})
                         Items["Text"].Instance.TextColor3 = Library.Theme["Inactive Text"]
+                        Items["IndicatorOutline"]:ChangeItemTheme({BackgroundColor3 = "Tab"})
+                        Items["IndicatorOutline"].Instance.BackgroundColor3 = Library.Theme["Tab"]
                         Items["TrackStroke"]:ChangeItemTheme({Color = "Outline"})
                         Items["TrackStroke"].Instance.Color = Library.Theme.Outline
-                        Items["IndicatorOutline"].Instance.BackgroundColor3 = Library.Theme.Background
-                        Items["Inline"].Instance.BackgroundTransparency = 1
                         Items["Knob"]:ChangeItemTheme({BackgroundColor3 = "Inactive Text"})
-                        Items["Knob"].Instance.Position = UDim2.new(0, 3, 0.5, 0)
+                        Items["Knob"].Instance.Position = KnobPos
                         Items["Knob"].Instance.BackgroundColor3 = Library.Theme["Inactive Text"]
                     end
                 elseif Bool then 
                     Items["Text"]:ChangeItemTheme({TextColor3 = "Text"})
-                    Items["Text"]:Tween({TextColor3 = Library.Theme.Text})
+                    Items["Text"]:Tween({TextColor3 = Library.Theme.Text}, SwitchTween)
+
+                    Items["IndicatorOutline"]:ChangeItemTheme({BackgroundColor3 = "Accent"})
+                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme.Accent}, SwitchTween)
 
                     Items["TrackStroke"]:ChangeItemTheme({Color = "Accent"})
-                    Items["TrackStroke"]:Tween({Color = Library.Theme.Accent})
-
-                    Items["Inline"]:Tween({BackgroundTransparency = 0})
+                    Items["TrackStroke"]:Tween({Color = Library.Theme.Accent}, SwitchTween)
 
                     Items["Knob"]:ChangeItemTheme({BackgroundColor3 = function() return Library:GetContrastColor(Library.Theme.Accent) end})
                     Items["Knob"]:Tween({
-                        Position = UDim2.new(1, -15, 0.5, 0),
+                        Position = KnobPos,
                         BackgroundColor3 = Contrast
-                    })
+                    }, SwitchTween)
                 else
                     Items["Text"]:ChangeItemTheme({TextColor3 = "Inactive Text"})
-                    Items["Text"]:Tween({TextColor3 = Library.Theme["Inactive Text"]})
+                    Items["Text"]:Tween({TextColor3 = Library.Theme["Inactive Text"]}, SwitchTween)
+
+                    Items["IndicatorOutline"]:ChangeItemTheme({BackgroundColor3 = "Tab"})
+                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme["Tab"]}, SwitchTween)
 
                     Items["TrackStroke"]:ChangeItemTheme({Color = "Outline"})
-                    Items["TrackStroke"]:Tween({Color = Library.Theme.Outline})
-
-                    Items["IndicatorOutline"]:Tween({BackgroundColor3 = Library.Theme.Background})
-                    Items["Inline"]:Tween({BackgroundTransparency = 1})
+                    Items["TrackStroke"]:Tween({Color = Library.Theme.Outline}, SwitchTween)
 
                     Items["Knob"]:ChangeItemTheme({BackgroundColor3 = "Inactive Text"})
                     Items["Knob"]:Tween({
-                        Position = UDim2.new(0, 3, 0.5, 0),
+                        Position = KnobPos,
                         BackgroundColor3 = Library.Theme["Inactive Text"]
-                    })
+                    }, SwitchTween)
                 end
 
                 Flags[Toggle.Flag] = Bool
