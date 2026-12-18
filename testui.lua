@@ -858,27 +858,45 @@ local Library = {
         local Dragging = false
         local DragStart
         local StartPosition
+        local PendingPos
+        local CachedScale = 1
+        local CachedMaxX = 0
+        local CachedMaxY = 0
+        local LastX
+        local LastY
+        local InputChanged
+        local DragRenderConn
 
-        local Set = function(Input)
-            if Gui:GetAttribute("EXT_Resizing") then
-                Dragging = false
-                return
+        local StopDragging = function()
+            Dragging = false
+            PendingPos = nil
+            if DragRenderConn then
+                DragRenderConn:Disconnect()
+                DragRenderConn = nil
             end
-            local Scale = Library:GetScreenScale()
-            local DragDelta = (Input.Position - DragStart) / Scale
-            local NewX = StartPosition.X.Offset + DragDelta.X
-            local NewY = StartPosition.Y.Offset + DragDelta.Y
-
-            local ScreenSize = Gui.Parent.AbsoluteSize / Scale
-            local GuiSize = Gui.AbsoluteSize / Scale
-
-            NewX = math.clamp(NewX, 0, math.max(0, ScreenSize.X - GuiSize.X))
-            NewY = math.clamp(NewY, 0, math.max(0, ScreenSize.Y - GuiSize.Y))
-
-            Gui.Position = UDim2.new(0, math.round(NewX), 0, math.round(NewY))
+            if InputChanged then
+                InputChanged:Disconnect()
+                InputChanged = nil
+            end
         end
 
-        local InputChanged
+        local ApplyDrag = function()
+            if not Dragging or not PendingPos then
+                return
+            end
+            if Gui:GetAttribute("EXT_Resizing") then
+                StopDragging()
+                return
+            end
+            local DragDelta = (PendingPos - DragStart) / CachedScale
+            local NewX = math.round(math.clamp(StartPosition.X.Offset + DragDelta.X, 0, CachedMaxX))
+            local NewY = math.round(math.clamp(StartPosition.Y.Offset + DragDelta.Y, 0, CachedMaxY))
+            if NewX ~= LastX or NewY ~= LastY then
+                LastX = NewX
+                LastY = NewY
+                Gui.Position = UDim2.new(0, NewX, 0, NewY)
+            end
+        end
 
         Library:Connect(HandleInstance.InputBegan, function(Input)
             if Gui:GetAttribute("EXT_Resizing") then return end
@@ -886,6 +904,19 @@ local Library = {
                 Dragging = true
                 DragStart = Input.Position
                 StartPosition = Gui.Position
+                PendingPos = Input.Position
+                CachedScale = Library:GetScreenScale()
+                local ParentInst = Gui.Parent
+                local ScreenSize = (ParentInst and ParentInst.AbsoluteSize or Vector2.new(1920, 1080)) / CachedScale
+                local GuiSize = Gui.AbsoluteSize / CachedScale
+                CachedMaxX = math.max(0, ScreenSize.X - GuiSize.X)
+                CachedMaxY = math.max(0, ScreenSize.Y - GuiSize.Y)
+                LastX = StartPosition.X.Offset
+                LastY = StartPosition.Y.Offset
+
+                if not DragRenderConn then
+                    DragRenderConn = RunService.RenderStepped:Connect(ApplyDrag)
+                end
 
                 if InputChanged then
                     return
@@ -893,21 +924,15 @@ local Library = {
 
                 InputChanged = Input.Changed:Connect(function()
                     if Input.UserInputState == Enum.UserInputState.End or Input.UserInputState == Enum.UserInputState.Cancel then
-                        Dragging = false
-                        if InputChanged then
-                            InputChanged:Disconnect()
-                            InputChanged = nil
-                        end
+                        StopDragging()
                     end
                 end)
             end
         end)
 
         Library:Connect(UserInputService.InputChanged, function(Input)
-            if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                if Dragging then
-                    Set(Input)
-                end
+            if Dragging and (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) then
+                PendingPos = Input.Position
             end
         end)
 
@@ -1027,17 +1052,96 @@ local Library = {
             end
         end
 
+        local CachedScale = 1
+        local CachedScreen = Vector2.new(1920, 1080)
+        local LastRX, LastRY, LastRW, LastRH
+        local ResizeRenderConn
+
+        local StepResize = function(dt)
+            if not Resizing or not CurrentSide then
+                return
+            end
+
+            local Scale = CachedScale
+            local MouseLocation = UserInputService:GetMouseLocation()
+            local dx = (MouseLocation.X - StartMouse.X) / Scale
+            local dy = (MouseLocation.Y - StartMouse.Y) / Scale
+
+            local x, y = StartPosition.X, StartPosition.Y
+            local w, h = StartSize.X, StartSize.Y
+
+            local hasL = CurrentSide:find("L", 1, true) ~= nil
+            local hasR = CurrentSide:find("R", 1, true) ~= nil
+            local hasT = CurrentSide:find("T", 1, true) ~= nil
+            local hasB = CurrentSide:find("B", 1, true) ~= nil
+
+            if hasL then x = StartPosition.X + dx; w = StartSize.X - dx end
+            if hasR then w = StartSize.X + dx end
+            if hasT then y = StartPosition.Y + dy; h = StartSize.Y - dy end
+            if hasB then h = StartSize.Y + dy end
+
+            local Screen = CachedScreen
+            local MaxW = math.max(Minimum.X, Screen.X - 20)
+            local MaxH = math.max(Minimum.Y, Screen.Y - 20)
+
+            if w < Minimum.X then
+                if hasL then x = x - (Minimum.X - w) end
+                w = Minimum.X
+            elseif w > MaxW then
+                if hasL then x = x + (w - MaxW) end
+                w = MaxW
+            end
+
+            if h < Minimum.Y then
+                if hasT then y = y - (Minimum.Y - h) end
+                h = Minimum.Y
+            elseif h > MaxH then
+                if hasT then y = y + (h - MaxH) end
+                h = MaxH
+            end
+
+            x = math.clamp(x, 0, math.max(0, Screen.X - w))
+            y = math.clamp(y, 0, math.max(0, Screen.Y - h))
+
+            TargetPos = Vector2.new(x, y)
+            TargetSize = Vector2.new(w, h)
+
+            local alpha = math.clamp((dt or 0.016) * 32, 0, 1)
+            local curPos = Vector2.new(Gui.Position.X.Offset, Gui.Position.Y.Offset):Lerp(TargetPos, alpha)
+            local curSize = Vector2.new(Gui.Size.X.Offset, Gui.Size.Y.Offset):Lerp(TargetSize, alpha)
+
+            local rx, ry = math.round(curPos.X), math.round(curPos.Y)
+            local rw, rh = math.round(curSize.X), math.round(curSize.Y)
+
+            if rx ~= LastRX or ry ~= LastRY then
+                LastRX, LastRY = rx, ry
+                Gui.Position = UDim2.fromOffset(rx, ry)
+            end
+            if rw ~= LastRW or rh ~= LastRH then
+                LastRW, LastRH = rw, rh
+                Gui.Size = UDim2.fromOffset(rw, rh)
+            end
+        end
+
         local BeginResizing = function(Side, Input)
             Resizing = true
             CurrentSide = Side
             ActiveInput = Input
             Gui:SetAttribute("EXT_Resizing", true)
 
+            CachedScale = Library:GetScreenScale()
+            CachedScreen = (Gui.Parent and Gui.Parent.AbsoluteSize or Vector2.new(1920, 1080)) / CachedScale
             StartMouse = UserInputService:GetMouseLocation()
             StartPosition = Vector2.new(Gui.Position.X.Offset, Gui.Position.Y.Offset)
             StartSize = Vector2.new(Gui.Size.X.Offset, Gui.Size.Y.Offset)
+            LastRX, LastRY = StartPosition.X, StartPosition.Y
+            LastRW, LastRH = StartSize.X, StartSize.Y
             TargetPos = StartPosition
             TargetSize = StartSize
+
+            if not ResizeRenderConn then
+                ResizeRenderConn = RunService.RenderStepped:Connect(StepResize)
+            end
 
             for _, h in ipairs(Handles) do
                 if h.Glow then
@@ -1052,6 +1156,11 @@ local Library = {
             CurrentSide = nil
             ActiveInput = nil
             Gui:SetAttribute("EXT_Resizing", false)
+
+            if ResizeRenderConn then
+                ResizeRenderConn:Disconnect()
+                ResizeRenderConn = nil
+            end
 
             for _, h in ipairs(Handles) do
                 if h.Glow then
@@ -1083,63 +1192,6 @@ local Library = {
             if Resizing and (Input == ActiveInput or Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch) then
                 EndResizing()
             end
-        end)
-
-        Library:Connect(RunService.RenderStepped, function(dt)
-            if not Resizing or not CurrentSide then
-                return
-            end
-
-            local Scale = Library:GetScreenScale()
-            local MouseLocation = UserInputService:GetMouseLocation()
-            local dx = (MouseLocation.X - StartMouse.X) / Scale
-            local dy = (MouseLocation.Y - StartMouse.Y) / Scale
-
-            local x, y = StartPosition.X, StartPosition.Y
-            local w, h = StartSize.X, StartSize.Y
-
-            local hasL = CurrentSide:find("L", 1, true) ~= nil
-            local hasR = CurrentSide:find("R", 1, true) ~= nil
-            local hasT = CurrentSide:find("T", 1, true) ~= nil
-            local hasB = CurrentSide:find("B", 1, true) ~= nil
-
-            if hasL then x = StartPosition.X + dx; w = StartSize.X - dx end
-            if hasR then w = StartSize.X + dx end
-            if hasT then y = StartPosition.Y + dy; h = StartSize.Y - dy end
-            if hasB then h = StartSize.Y + dy end
-
-            local Screen = (Gui.Parent and Gui.Parent.AbsoluteSize or Vector2.new(1920, 1080)) / Scale
-            local MaxW = math.max(Minimum.X, Screen.X - 20)
-            local MaxH = math.max(Minimum.Y, Screen.Y - 20)
-
-            if w < Minimum.X then
-                if hasL then x = x - (Minimum.X - w) end
-                w = Minimum.X
-            elseif w > MaxW then
-                if hasL then x = x + (w - MaxW) end
-                w = MaxW
-            end
-
-            if h < Minimum.Y then
-                if hasT then y = y - (Minimum.Y - h) end
-                h = Minimum.Y
-            elseif h > MaxH then
-                if hasT then y = y + (h - MaxH) end
-                h = MaxH
-            end
-
-            x = math.clamp(x, 0, math.max(0, Screen.X - w))
-            y = math.clamp(y, 0, math.max(0, Screen.Y - h))
-
-            TargetPos = Vector2.new(x, y)
-            TargetSize = Vector2.new(w, h)
-
-            local alpha = math.clamp((dt or 0.016) * 32, 0, 1)
-            local curPos = Vector2.new(Gui.Position.X.Offset, Gui.Position.Y.Offset):Lerp(TargetPos, alpha)
-            local curSize = Vector2.new(Gui.Size.X.Offset, Gui.Size.Y.Offset):Lerp(TargetSize, alpha)
-
-            Gui.Position = UDim2.fromOffset(math.round(curPos.X), math.round(curPos.Y))
-            Gui.Size = UDim2.fromOffset(math.round(curSize.X), math.round(curSize.Y))
         end)
     end
 
@@ -1538,15 +1590,12 @@ local Library = {
     end
 
     Library.GetScreenScale = function(Self)
-        local Scale = 1
-    
-        for _, Obj in Library.Holder.Instance:GetDescendants() do
-            if Obj:IsA("UIScale") then
-                Scale *= Obj.Scale
-            end
+        local HolderInst = Library.Holder and Library.Holder.Instance
+        if not HolderInst then
+            return 1
         end
-    
-        return Scale
+        local ScaleObj = HolderInst:FindFirstChildOfClass("UIScale")
+        return (ScaleObj and ScaleObj.Scale) or 1
     end
     
     Library.GetContrastColor = function(Self, Color)
